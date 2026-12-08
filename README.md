@@ -1,3 +1,109 @@
 # Make A Business
 
-Gioco multiplayer gestionale (fino a 10 giocatori). Sviluppo in corso.
+<img src="build/icon.png" width="96" align="right" alt="Make A Business">
+
+**Apri un business. Paga i tuoi debiti. Sopravvivi.**
+
+Make A Business è un gioco gestionale multigiocatore in 3D, in stile cartoon, per **fino a 10 giocatori**.
+Ogni giornata salite tutti sul furgone, arrivate in città e ognuno riceve un business a caso:
+servite i clienti, migliorate il locale, sfidate i rivali… e pagate le spese, perché chi va in bancarotta
+fa un ultimo viaggio nel bosco con l'autista del furgone.
+
+Il gioco è **gratuito** ed è disponibile in **italiano, inglese e spagnolo**.
+
+## ⬇️ Scarica e gioca (Windows)
+
+1. Vai nella pagina [**Releases**](../../releases/latest).
+2. Scarica `MakeABusiness-<versione>-portable.exe`.
+3. Fai doppio clic: è una versione *portable*, non serve installare niente.
+
+> **Avviso di Windows SmartScreen:** l'eseguibile non è firmato digitalmente (un certificato costa centinaia di euro
+> l'anno), quindi Windows potrebbe mostrare «Windows ha protetto il PC». Clicca **Ulteriori informazioni → Esegui comunque**.
+
+I salvataggi restano sul tuo PC (cartella `%APPDATA%\Make A Business`).
+
+## 🎮 Comandi
+
+| Tasto | Azione |
+|---|---|
+| **W A S D** | Muoversi |
+| **Mouse** | Guardarsi intorno (clic sulla finestra per catturare il mouse) |
+| **Shift** | Correre |
+| **Spazio** | Saltare |
+| **E** | Interagire (rispondere ai clienti, salire sul furgone, tenere premuto per rapinare/borseggiare/hackerare) |
+| **F** | Azione secondaria (depositare l'incasso, comprare da un altro giocatore) |
+| **1 2 3** | Scegliere la risposta da dare al cliente |
+| **Tab** | Telefono |
+| **V** | Prima / terza persona |
+| **Esc** | Pausa e impostazioni |
+| **F11** | Schermo intero |
+
+## 👥 Giocare con gli amici
+
+1. Chi ospita sceglie **Nuova partita** (o **Carica partita**): nella lobby compare un **codice stanza** di 5 caratteri.
+2. Gli amici scelgono **Unisciti a un amico** e inseriscono il codice.
+3. Nella lobby si può aggiungere qualche **bot** per riempire la città, poi tutti salgono sul **furgone**: parte il conto alla rovescia e si va in città.
+
+La connessione è peer-to-peer (WebRTC) e usa il server pubblico gratuito di PeerJS solo per far «trovare» i giocatori.
+Alcune reti molto restrittive (scuola, ufficio) possono bloccarla: in quel caso si gioca solo in locale con i bot.
+Il salvataggio della partita multigiocatore resta a chi ospita.
+
+## 📋 Come si gioca
+
+- **Menu:** nuova partita, carica partita (massimo **3 salvataggi**: per crearne un quarto ne devi cancellare uno), unisciti a un amico, impostazioni (sensibilità del mouse, lingua, volume, grafica, campo visivo, inverti asse Y).
+- **Lobby:** personalizza il personaggio all'**armadio** (vestiti e accessori) e compra oggetti utili al **distributore** con i **gettoni d'oro**.
+- **La giornata:** si parte dal giorno 1 con **$2.500**; i soldi restano da un giorno all'altro. La giornata va dalle 08:00 alle 20:00, poi c'è il riepilogo con la classifica.
+- **Clienti e recensioni:** i clienti scelgono il business in base alle recensioni. Il voto dipende da quanto sei gentile nel rispondere alle loro domande, dal prezzo, dalla qualità e dal locale. Le tue recensioni le vedi solo tu, nell'app del telefono.
+- **Uomo d'affari:** ogni cliente ha una probabilità di essere un uomo d'affari, che ti regala **10 gettoni d'oro** quando compra:
+  12% a 5★ · 10% a 4.9★ · 8% a 4.8★ · 5% a 4.6★ · 2% a 4.4★ · 1% a 4.0★ · 0,1% sotto.
+- **Telefono:** banca, **Edificio** (migliora il locale con anteprima, in stile tycoon), staff (cassiere, guardia giurata da $300 al giorno), recensioni, prezzi, mappa, lavoretti extra, zaino e città.
+- **Spese:** ogni 5 giorni paghi affitto, prodotti e cassiere (per esempio il centro estetico: affitto $300, prodotti $150, cassiere $500).
+- **Tra giocatori:** potete comprare l'uno dall'altro (ottenendo un bonus), ma non potete lasciarvi recensioni. Se due giocatori hanno lo stesso business diventano **rivali** e si dividono i clienti.
+- **Bancarotta:** se non riesci a pagare, l'autista del furgone ti porta nel bosco… Poi puoi diventare un nuovo business man o lasciare la lobby.
+
+### I business
+
+| | Business | Particolarità |
+|---|---|---|
+| 🚗 | Autolavaggio | Tanti clienti, prezzi bassi |
+| 📱 | Telefonia | |
+| 💻 | Computer | |
+| 🕶️ | Hacking | Niente clienti: lavori su commissione e consegne. Guadagni molto di più, ma la polizia ti cerca: se ti arrestano il business resta chiuso 1, 3 o 5 giorni |
+| 🛡️ | Cyber security | |
+| 🚙 | Concessionaria | Pochi clienti, prezzi alti |
+| 🦹 | Ladro | Rapina le casse degli altri (si prende il **50%**, massimo una rapina per business al giorno) e borseggia i passanti. Se torni alla base col bottino sei salvo, se ti prendono no |
+| 🌽 | Contadino | |
+| ⚖️ | Avvocato | |
+| 💅 | Centro estetico | |
+| 🏋️ | Palestra | |
+| ☎️ | Call center truffa | Illegale: rischia i controlli della polizia |
+
+Tutti possono fare i **lavoretti illegali** (facoltativi), ma se vieni arrestato perdi il bottino e il tuo business resta chiuso per qualche giorno, mentre le spese vanno pagate lo stesso: se non ce la fai, è bancarotta.
+Per difenderti dai ladri puoi comprare un **allarme** o assumere una **guardia giurata**.
+
+## 🛠️ Per sviluppatori
+
+Serve [Node.js](https://nodejs.org) 20 o più recente.
+
+```bash
+npm install
+npm run dev        # il gioco nel browser: http://localhost:5173
+npm test           # test automatici (Vitest)
+npm run dist:win   # crea release/MakeABusiness-<versione>-portable.exe
+```
+
+Server PeerJS locale (per provare il multigiocatore senza internet):
+
+```bash
+npm run peer-server
+```
+
+poi apri `http://localhost:5173/?peerhost=127.0.0.1&peerport=9000&peerpath=/mab` in due finestre.
+Con `?daylen=60` la giornata dura 60 secondi invece di 7 minuti.
+
+Tecnologie: [three.js](https://threejs.org) (grafica 3D), [PeerJS](https://peerjs.com) (multigiocatore), [Vite](https://vite.dev), [Electron](https://www.electronjs.org) + electron-builder (eseguibile Windows).
+Caratteri: Lilita One e Nunito (SIL Open Font License).
+
+## Licenza
+
+[MIT](LICENSE)

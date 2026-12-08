@@ -1,0 +1,127 @@
+// 2D city map used by the HUD minimap and the phone's Map app.
+import { HALF, CITY, plotToWorld, BIZ } from '../sim/citygen.js';
+import { BUSINESS_TYPES } from '../config.js';
+
+const PX = 2; // pixels per metre on the base map
+const EXT = HALF + 24;
+const KIND = { residential: '#9ccc65', downtown: '#b8b0a5', commercial: '#c9c2b6', shops: '#c9c2b6', industrial: '#9a9a92', police: '#9fb3c8', park: '#7cb342', plaza: '#e3d5b8' };
+
+export class MapRenderer {
+  constructor(city) {
+    this.city = city;
+    this.base = document.createElement('canvas');
+    this.base.width = this.base.height = Math.ceil(EXT * 2 * PX);
+    const g = this.base.getContext('2d');
+    const w = (v) => (v + EXT) * PX;
+    g.fillStyle = '#86b85a'; g.fillRect(0, 0, this.base.width, this.base.height);
+    g.fillStyle = '#5b6170'; g.fillRect(w(-HALF), w(-HALF), HALF * 2 * PX, HALF * 2 * PX);
+    for (const b of city.blocks) {
+      g.fillStyle = '#ddd6cb';
+      g.fillRect(w(b.x0), w(b.z0), (b.x1 - b.x0) * PX, (b.z1 - b.z0) * PX);
+      g.fillStyle = KIND[b.kind] || '#9ccc65';
+      const s = CITY.sidewalk;
+      g.fillRect(w(b.x0 + s), w(b.z0 + s), (b.x1 - b.x0 - 2 * s) * PX, (b.z1 - b.z0 - 2 * s) * PX);
+      for (const bd of b.buildings) {
+        g.fillStyle = bd.police ? '#3d5a80' : bd.tower ? '#7d8597' : bd.roof || '#a5a58d';
+        g.fillRect(w(bd.x0), w(bd.z0), (bd.x1 - bd.x0) * PX, (bd.z1 - bd.z0) * PX);
+      }
+      for (const pr of b.props) {
+        if (pr.type === 'pond') { g.fillStyle = '#4cc9f0'; g.beginPath(); g.arc(w(pr.x), w(pr.z), pr.r * PX, 0, Math.PI * 2); g.fill(); }
+        if (pr.type === 'fountain') { g.fillStyle = '#4cc9f0'; g.beginPath(); g.arc(w(pr.x), w(pr.z), 4 * PX, 0, Math.PI * 2); g.fill(); }
+      }
+    }
+    // plots
+    for (const p of city.plots) {
+      g.save();
+      g.translate(w(p.x), w(p.z));
+      g.rotate(-p.rot);
+      g.fillStyle = '#efe6d8';
+      g.fillRect((BIZ.x0) * PX, (BIZ.z0) * PX, (BIZ.x1 - BIZ.x0) * PX, (BIZ.z1 - BIZ.z0) * PX);
+      g.restore();
+    }
+  }
+
+  toMap(x, z, cx, cz, scale, size) { return [(x - cx) * scale + size / 2, (z - cz) * scale + size / 2]; }
+
+  /**
+   * Draws a view of the map. opts: { cx, cz, scale (px per metre), rot (radians, rotate view), size,
+   * markers: [{x, z, kind, color, label, icon}], me: {x, z, ry} }
+   */
+  draw(ctx, { cx, cz, scale, rot = 0, size, markers = [], me = null, circle = false }) {
+    ctx.save();
+    ctx.clearRect(0, 0, size, size);
+    if (circle) { ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); ctx.clip(); }
+    ctx.fillStyle = '#86b85a'; ctx.fillRect(0, 0, size, size);
+    ctx.translate(size / 2, size / 2);
+    ctx.rotate(rot);
+    const k = scale / PX;
+    ctx.drawImage(this.base, (-(cx + EXT) * PX) * k, (-(cz + EXT) * PX) * k, this.base.width * k, this.base.height * k);
+    for (const m of markers) {
+      const x = (m.x - cx) * scale, y = (m.z - cz) * scale;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-rot);
+      if (m.icon) {
+        const r = m.r || 11;
+        ctx.fillStyle = m.color || '#fff';
+        ctx.strokeStyle = '#1b1530'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.font = `${Math.round(r * 1.15)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(m.icon, 0, 1);
+      } else {
+        ctx.fillStyle = m.color || '#fff';
+        ctx.strokeStyle = '#1b1530'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, m.r || 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      if (m.label) {
+        ctx.font = 'bold 12px Nunito, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3; ctx.strokeStyle = '#1b1530'; ctx.fillStyle = '#fff';
+        ctx.strokeText(m.label, 0, -(m.r || 11) - 6);
+        ctx.fillText(m.label, 0, -(m.r || 11) - 6);
+      }
+      ctx.restore();
+    }
+    if (me) {
+      ctx.save();
+      ctx.translate((me.x - cx) * scale, (me.z - cz) * scale);
+      ctx.rotate(-me.ry + Math.PI);
+      ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#1b1530'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(8, 9); ctx.lineTo(0, 4); ctx.lineTo(-8, 9); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+}
+
+/** Builds the marker list for the current game state. */
+export function buildMarkers(client, { police = false, players = true, labels = false } = {}) {
+  const out = [];
+  const city = client.city;
+  if (!city || !client.state) return out;
+  const myBiz = client.myBiz();
+  for (const b of client.state.biz) {
+    const plot = city.plots[b.plot];
+    const [x, z] = plotToWorld(plot, ...BIZ.lotFront);
+    const mine = myBiz && b.id === myBiz.id;
+    const rival = myBiz && !mine && b.type === myBiz.type;
+    out.push({ x, z, icon: BUSINESS_TYPES[b.type].icon, color: mine ? '#ffd23f' : rival ? '#ef476f' : '#ffffff', r: mine ? 14 : 11, label: labels ? b.ownerName : null });
+  }
+  const st = city.station;
+  out.push({ x: st.door[0], z: st.door[1], icon: '🚓', color: '#a2d2ff', r: 12 });
+  const c = client.mine?.contract;
+  if (c) {
+    const d = city.drops.find((x) => x.id === c.drop);
+    if (d) out.push({ x: d.x, z: d.z, icon: '📦', color: '#39ff6a', r: 13 });
+  }
+  if (police) for (const cop of client.cops.values()) out.push({ x: cop.x, z: cop.z, color: '#3a86ff', r: 5 });
+  if (players) {
+    for (const [id, p] of client.players) {
+      if (!p.inCity || id === client.myId) continue;
+      out.push({ x: p.x, z: p.z, color: p.wanted ? '#ef476f' : '#ff9f1c', r: 5 });
+    }
+  }
+  return out;
+}
