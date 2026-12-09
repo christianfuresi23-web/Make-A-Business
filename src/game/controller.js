@@ -7,6 +7,7 @@ import { ANIM } from '../render/character.js';
 const RADIUS = 0.38;
 const HEAD = 1.55;
 const STEP = 0.45; // low boxes (steps, the van floor) are walked onto instead of blocking
+const BODY = 1.75; // how tall the player is (for floors above the head)
 
 export class Controller {
   constructor(input, camera) {
@@ -87,6 +88,7 @@ export class Controller {
         let moved = false;
         for (const c of cols) {
           if (y >= c.h - 0.05 || c.h - y <= STEP) continue; // standing on top of it, or a step we climb
+          if (c.y0 != null && y + BODY <= c.y0) continue; // a floor above our head (second floors)
           const cx = Math.max(c.x0, Math.min(x, c.x1)), cz = Math.max(c.z0, Math.min(z, c.z1));
           const dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
           if (d2 >= RADIUS * RADIUS) continue;
@@ -100,12 +102,17 @@ export class Controller {
         if (!moved) break;
       }
     }
-    // floor: ground or the top of a box we're above
-    let floor = ground(x, z);
+    // floor: ground or the top of a box we're above (walls are too tall to stand on, stairs and floors are marked walk)
+    let floor = ground(x, z), ceil = Infinity;
     for (const c of colliders(x, z)) {
-      if (x > c.x0 - RADIUS * 0.6 && x < c.x1 + RADIUS * 0.6 && z > c.z0 - RADIUS * 0.6 && z < c.z1 + RADIUS * 0.6 && y >= c.h - STEP - 0.02 && c.h < 3.2) floor = Math.max(floor, c.h);
+      const over = x > c.x0 - RADIUS * 0.6 && x < c.x1 + RADIUS * 0.6 && z > c.z0 - RADIUS * 0.6 && z < c.z1 + RADIUS * 0.6;
+      if (!over) continue;
+      if (y >= c.h - STEP - 0.02 && (c.h < 3.2 || c.walk)) floor = Math.max(floor, c.h);
+      else if (c.y0 != null && c.y0 >= y + 0.5) ceil = Math.min(ceil, c.y0);
     }
     y += this.vy * dt;
+    // bump your head on a floor above
+    if (y + BODY > ceil) { y = Math.max(floor, ceil - BODY); if (this.vy > 0) this.vy = 0; }
     if (y <= floor) {
       if (!this.grounded && this.vy < -9) this.landed = true;
       y = floor; this.vy = 0; this.grounded = true;

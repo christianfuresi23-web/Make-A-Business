@@ -6,7 +6,7 @@ import { toon, glow, textTexture, signTexture } from './materials.js';
 import { makeCar } from './props.js';
 import { compactGroup } from './batch.js';
 import { Character } from './character.js';
-import { BIZ, LOT } from '../sim/citygen.js';
+import { BIZ, LOT, UPPER } from '../sim/citygen.js';
 import { BUSINESS_TYPES } from '../config.js';
 
 const G = {};
@@ -108,19 +108,26 @@ export function buildBusiness(s) {
     for (const side of [-1, 1]) b.add(box(t + 0.06, 0.9, depth), mix(wall, '#000000', 0.25), (side < 0 ? x0 : x1), 0.45, cz);
   }
 
+  // ---- second floor: a room on the roof, outside stairs on the left
+  const floors2 = (s.floors || 1) >= 2;
+  const R0 = floors2 ? UPPER.y + UPPER.h : WALL_H; // where the roof sits
+  if (floors2) buildUpper(b, { wall, trim, accent, width, depth, cz, x0, x1, z0, z1 });
+
   // ---- roof (hidden when you are inside)
+  if (floors2 && type === 'farmer') b.add(box(width + 0.6, 0.35, depth + 0.6), mix(wall, '#000000', 0.35), 0, WALL_H + 0.17, cz);
   if (type === 'farmer') {
     const roofGeo = geo('barnRoof', () => {
       const shape = new THREE.Shape();
       shape.moveTo(-7.6, 0); shape.lineTo(0, 3.2); shape.lineTo(7.6, 0); shape.lineTo(-7.6, 0);
       return new THREE.ExtrudeGeometry(shape, { depth: 11.8, bevelEnabled: false });
     });
-    b.add(roofGeo, '#7d2e3a', 0, WALL_H, z0 - 0.4, { roof: true });
-    b.add(box(1.2, 1.2, 0.1), '#ffffff', 0, WALL_H + 2.25, z1 + 0.42, { roof: true });
+    b.add(roofGeo, '#7d2e3a', 0, R0, z0 - 0.4, { roof: true });
+    b.add(box(1.2, 1.2, 0.1), '#ffffff', 0, R0 + 2.25, z1 + 0.42, { roof: true });
   } else {
-    b.add(box(width + 0.6, 0.35, depth + 0.6), lvl >= 5 ? '#ffc300' : mix(wall, '#000000', 0.35), 0, WALL_H + 0.17, cz, { roof: true });
+    if (floors2) b.add(box(width + 0.6, 0.35, depth + 0.6), mix(wall, '#000000', 0.35), 0, WALL_H + 0.17, cz);
+    b.add(box(width + 0.6, 0.35, depth + 0.6), lvl >= 5 ? '#ffc300' : mix(wall, '#000000', 0.35), 0, R0 + 0.17, cz, { roof: true });
   }
-  if (lvl >= 4 && type !== 'farmer') {
+  if (lvl >= 4 && type !== 'farmer' && !floors2) {
     const up = mix(wall, '#ffffff', 0.1);
     b.add(box(width - 1, 3.2, depth - 1.5), up, 0, WALL_H + 1.95, cz - 0.4, { roof: true });
     for (let k = -2; k <= 2; k++) b.add(box(1.6, 1.2, 0.08), glow('#ffe8a3', 0.35), k * 2.6, WALL_H + 2.3, z1 - 1.12, { roof: true });
@@ -128,15 +135,15 @@ export function buildBusiness(s) {
   }
   if (lvl >= 5) {
     // rooftop billboard with the business icon colour
-    const yb = WALL_H + (type === 'farmer' ? 3.4 : 3.85);
+    const yb = (floors2 ? R0 - 3.5 : WALL_H) + (type === 'farmer' ? 3.4 : 3.85);
     b.add(box(0.25, 3, 0.25), '#3d405b', -3, yb + 1.5, cz, { roof: true });
     b.add(box(0.25, 3, 0.25), '#3d405b', 3, yb + 1.5, cz, { roof: true });
     b.add(box(8, 2.6, 0.3), glow(accent, 0.6), 0, yb + 3.6, cz, { roof: true });
     b.add(box(8.4, 0.25, 0.4), '#ffc300', 0, yb + 2.2, cz, { roof: true });
   }
   if (has('ac')) {
-    b.add(rbox(1.6, 1.0, 1.2), '#dee2e6', -4, WALL_H + 0.85, cz - 2, { roof: true });
-    b.add(cyl(0.4, 0.4, 0.1, 12), '#495057', -4, WALL_H + 1.4, cz - 2, { roof: true });
+    b.add(rbox(1.6, 1.0, 1.2), '#dee2e6', -4, R0 + 0.85, cz - 2, { roof: true });
+    b.add(cyl(0.4, 0.4, 0.1, 12), '#495057', -4, R0 + 1.4, cz - 2, { roof: true });
     b.add(rbox(1.2, 0.8, 0.5), '#dee2e6', x1 + 0.5, 2.6, cz - 2);
   }
 
@@ -242,6 +249,14 @@ export function buildBusiness(s) {
     merged.add(ch.root);
     staff.push(ch);
   }
+  if (s.courier && !s.courierOut && T.kind === 'shop') {
+    const ch = new Character({ skin: '#c68642', hair: 'short', hairColor: '#2b1d14', hat: 'cap', glasses: 'none', top: 'jacket', topColor: '#ff7b00', bottom: 'pants', bottomColor: '#3d405b', shoes: '#222222', acc: 'none' });
+    ch.root.position.set(-4.6, 0.17, -2.2);
+    ch.root.rotation.y = 0.6;
+    ch.setHeld('box');
+    merged.add(ch.root);
+    staff.push(ch);
+  }
   if (s.guard) {
     const ch = new Character({ skin: '#8d5524', hair: 'none', hairColor: '#111', hat: 'cap', glasses: 'sun', top: 'jacket', topColor: '#111111', bottom: 'pants', bottomColor: '#111111', shoes: '#111111', acc: 'none' });
     ch.root.position.set(2.6, 0.15, 4.3);
@@ -255,6 +270,71 @@ export function buildBusiness(s) {
   merged.userData.roof = roof;
   merged.userData.staff = staff;
   return merged;
+}
+
+/** The room upstairs, the outside stairs with railings and the landing (matches citygen upperColliders). */
+function buildUpper(b, { wall, trim, accent, width, depth, cz, x0, x1, z0, z1 }) {
+  const U = UPPER, Y = U.y, H = U.h, t = 0.4;
+  const glass = toon('#a9def9', { transparent: true, opacity: 0.45 });
+  const up = mix(wall, '#ffffff', 0.12);
+  // floor and ceiling
+  b.add(box(width - 0.4, 0.06, depth - 0.4), '#b08968', 0, Y + 0.03, cz);
+  const ceil = geo('upCeil', () => { const g = new THREE.PlaneGeometry(width - 0.4, depth - 0.4); g.rotateX(Math.PI / 2); return g; });
+  b.add(ceil, '#f4efe7', 0, Y + H - 0.04, cz);
+  for (const [lx, lz] of [[-3.4, -4.4], [3.4, -4.4], [-3.4, 0.4], [3.4, 0.4]]) b.add(box(2.0, 0.06, 0.6), glow('#fff3cf', 1.0), lx, Y + H - 0.08, lz);
+  // walls: back and right solid with a window, front with a band of glass above the sign, left with the door
+  b.add(box(width, H, t), up, 0, Y + H / 2, z0);
+  b.add(box(t, H, depth), up, x1, Y + H / 2, cz);
+  b.add(box(0.1, 1.3, 3.0), glass, x1 + 0.16, Y + 1.9, cz - 1);
+  b.add(box(width, 1.45, t), up, 0, Y + 0.72, z1);
+  b.add(box(width, 0.5, t), up, 0, Y + H - 0.25, z1);
+  b.add(box(width - 0.2, H - 1.95, 0.08), glass, 0, Y + 1.45 + (H - 1.95) / 2, z1, { dynamic: true });
+  for (let k = -2; k <= 2; k++) b.add(box(0.16, H - 1.95, 0.5), trim, k * 3.3, Y + 1.45 + (H - 1.95) / 2, z1);
+  const segA = U.door[0] - z0, segB = z1 - U.door[1];
+  b.add(box(t, H, segA), up, x0, Y + H / 2, z0 + segA / 2);
+  b.add(box(t, H, segB), up, x0, Y + H / 2, U.door[1] + segB / 2);
+  b.add(box(t, H - 2.4, U.door[1] - U.door[0]), up, x0, Y + 2.4 + (H - 2.4) / 2, (U.door[0] + U.door[1]) / 2);
+  b.add(box(0.5, 0.16, U.door[1] - U.door[0] + 0.3), trim, x0 - 0.05, Y + 2.45, (U.door[0] + U.door[1]) / 2);
+  // furniture: desk with a monitor, sofa, shelf with books, rug, plants
+  b.add(rbox(3.4, 0.12, 1.2), '#6f4518', 3.9, Y + 0.8, -6.8);
+  for (const dx of [-1.5, 1.5]) b.add(box(0.1, 0.78, 1.0), '#3d2a14', 3.9 + dx, Y + 0.4, -6.8);
+  b.add(box(0.9, 0.55, 0.06), '#212529', 3.9, Y + 1.25, -7.2);
+  b.add(box(0.8, 0.45, 0.02), glow('#4cc9f0', 0.6), 3.9, Y + 1.25, -7.16);
+  b.add(rbox(3.4, 0.45, 1.2, 0.12), mix(accent, '#000000', 0.25), -3.9, Y + 0.3, 1.0);
+  b.add(rbox(3.4, 0.7, 0.3, 0.12), mix(accent, '#000000', 0.25), -3.9, Y + 0.65, 1.5);
+  b.add(box(0.6, 2.2, 3.8), '#7f5539', 6.5, Y + 1.1, -1.7);
+  ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#8338ec', '#f78c6b'].forEach((col, i) => {
+    for (const sh of [0.6, 1.3]) b.add(box(0.35, 0.42, 0.28), col, 6.25, Y + sh + 0.21, -3.2 + i * 0.6 + (sh > 1 ? 0.15 : 0));
+  });
+  b.add(box(4.6, 0.02, 3.0), mix(accent, '#ffffff', 0.45), -1, Y + 0.07, -2.4);
+  for (const [px, pz] of [[-6.2, -7.2], [6.2, 2.0]]) {
+    b.add(cyl(0.32, 0.24, 0.5, 10), '#bc6c25', px, Y + 0.3, pz);
+    b.add(sph(0.45, 8), '#40916c', px, Y + 0.9, pz);
+  }
+  // outside stairs (solid concrete steps) climbing from the front to the back
+  const stepD = (U.stairFront - U.stairBack) / U.steps, sw = U.stairX1 - U.stairX0, sx = (U.stairX0 + U.stairX1) / 2;
+  for (let i = 0; i < U.steps; i++) {
+    const top = (Y * (i + 1)) / U.steps;
+    b.add(box(sw, top, stepD), i % 2 ? '#b9b4ad' : '#c4bfb8', sx, top / 2, U.stairFront - (i + 0.5) * stepD);
+  }
+  // landing on two posts
+  const lw = x0 + 0.2 - U.stairX0, ld = U.stairBack - U.landZ0;
+  b.add(box(lw, 0.3, ld), '#b9b4ad', U.stairX0 + lw / 2, Y - 0.15, U.landZ0 + ld / 2);
+  b.add(box(0.25, Y - 0.3, 0.25), '#8d99ae', U.stairX0 + 0.15, (Y - 0.3) / 2, U.landZ0 + 0.15);
+  // railings
+  const rail = '#2b2d42';
+  const railLen = U.stairFront - stepD * 3 - U.landZ0;
+  for (let k = 0; k <= 6; k++) {
+    const z = U.landZ0 + (railLen * k) / 6;
+    const floorY = z > U.stairBack ? (Y * Math.max(0, Math.min(U.steps, Math.ceil((U.stairFront - z) / stepD)))) / U.steps : Y;
+    b.add(box(0.06, 1.0, 0.06), rail, U.stairX0 - 0.06, floorY + 0.5, z);
+  }
+  const pitch = Math.atan2(Y, U.stairFront - U.stairBack);
+  const runLen = Math.hypot(U.stairFront - stepD * 3 - U.stairBack, (Y * (U.steps - 3)) / U.steps);
+  b.add(box(0.08, 0.08, runLen), rail, U.stairX0 - 0.06, (Y * 3) / U.steps + (Y * (U.steps - 3)) / U.steps / 2 + 1.0, (U.stairFront - stepD * 3 + U.stairBack) / 2, { rot: [pitch, 0, 0] });
+  b.add(box(0.08, 0.08, ld), rail, U.stairX0 - 0.06, Y + 1.0, U.landZ0 + ld / 2);
+  b.add(box(lw, 0.08, 0.08), rail, U.stairX0 + lw / 2, Y + 1.0, U.landZ0 - 0.04);
+  void cz;
 }
 
 function typeProps(b, type, lvl, accent, pro) {

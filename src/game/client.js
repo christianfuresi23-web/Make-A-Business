@@ -1,12 +1,17 @@
 // Game client: talks to the simulation (the host's own or a friend's), renders the lobby and the city,
 // moves the local player and turns key presses into actions. Every game rule lives in sim/server.js.
 import * as THREE from 'three';
-import { NET_VERSION, BUSINESS_TYPES, DAY_START_MIN, DAY_END_MIN } from '../config.js';
-import { generateCity, collidersNear, groundY, insideBusiness, plotToWorld, BIZ } from '../sim/citygen.js';
-import { LOBBY, lobbyColliders, lobbyCameraBoxes, insideVan } from '../sim/lobbylayout.js';
+import { NET_VERSION, BUSINESS_TYPES, DAY_START_MIN, DAY_END_MIN, STUN } from '../config.js';
+import { generateCity, collidersNear, groundY, insideBusiness, plotToWorld, BIZ, upperColliders, upperCeiling } from '../sim/citygen.js';
+import { jobTarget, carAction, footAction, holdOk, BreakdownView, branchRegister } from './jobsclient.js';
+import { LOBBY, lobbyColliders, lobbyCameraBoxes, insideVan, BAT_RACK } from '../sim/lobbylayout.js';
+import { JAIL, jailColliders } from '../sim/jaillayout.js';
+import { JailView } from '../render/jailview.js';
+import { VehicleController } from './vehicle.js';
+import { ChatUI } from '../ui/chat.js';
 import { CityView } from '../render/cityview.js';
 import { Character, npcAppearance, ANIM } from '../render/character.js';
-import { makeVan } from '../render/props.js';
+import { makeVan, makeCar } from '../render/props.js';
 import { Controller, rayBoxes } from './controller.js';
 import { Hud } from '../ui/hud.js';
 import { LobbyUI } from '../ui/lobbyui.js';
@@ -30,6 +35,7 @@ const LOBBY_CEILING = 7.2;
 const ease3 = (k) => 1 - Math.pow(1 - k, 3);
 const easeIn = (k) => k * k;
 const tmpV = new THREE.Vector3();
+const SMOKE_GEO = new THREE.SphereGeometry(0.5, 8, 6);
 
 function hashStr(s) { let x = 7; for (const ch of String(s)) x = (x * 31 + ch.charCodeAt(0)) | 0; return Math.abs(x); }
 const ease = (k) => 1 - (1 - k) * (1 - k);
@@ -88,6 +94,12 @@ export class GameClient {
     this.pendingReport = null;
     this.pickup = null;
     this.vanSent = null;
+    this.carMeshes = new Map();
+    this.breakdowns = new BreakdownView(this);
+    this.upperCols = [];
+    this.zaps = [];
+    this.smokes = [];
+    this.swingAnim = 0;
     this.music = null;
     this.boardT = 0;
     this.unlockAt = 0;
@@ -103,12 +115,14 @@ export class GameClient {
     this.hud = new Hud(this);
     this.lobbyUI = new LobbyUI(this);
     this.bigMap = new BigMap(this);
+    this.chat = new ChatUI(this);
+    this.jailBanner = h('div.jail-banner.hidden');
     this.dialog = new CustomerDialog(this);
     this.phone = new Phone(this);
     this.letterbox = h('div.overlay.clear.letterbox.hidden');
     this.lockHint = h('div.lockhint.hidden', icon('mouse'), ' ', t('lobby.clickToLook'));
     this.fadeEl = h('div.fade');
-    this.ui.append(this.letterbox, this.lockHint, this.fadeEl);
+    this.ui.append(this.jailBanner, this.letterbox, this.lockHint, this.fadeEl);
     this.summary = new SummaryUI(this);
     this.pause = new PauseMenu(this);
     this.cutscene = new Cutscene(this);
@@ -121,6 +135,12 @@ export class GameClient {
     this.lobbyCols = lobbyColliders();
     this.lobbyCamBoxes = [...this.lobbyCols, ...lobbyCameraBoxes()];
     this.ctrl = new Controller(this.input, this.engine.camera);
+    this.vehicle = new VehicleController(this.input, this.engine.camera);
+    this.jailView = new JailView();
+    this.engine.scene.add(this.jailView.root);
+    this.jailCols = jailColliders();
+    this.jailCamBoxes = [...this.jailCols, { x0: -40, z0: -40, x1: 40, z1: 40, y0: JAIL.wallH - 0.25, h: JAIL.wallH + 3 }];
+    this.jailEnv = { colliders: () => this.jailCols, ground: () => 0 };
     this.me = new Character(app.profile.appearance, { outline: true });
     this.me.root.visible = false;
     this.engine.scene.add(this.me.root);
@@ -168,7 +188,8 @@ export class GameClient {
       case 'welcome': this.onWelcome(msg); break;
       case 'reject': this.resolveWaiters(msg.reason || 'failed'); break;
       case 'state': this.onState(msg); break;
-      case 'me': this.mine = msg; this.phone.refresh(); break;
+      case 'me': this.onMe(msg); break;
+      case 'chat': this.chat.add(msg); break;
       case 'snap': this.onSnap(msg); break;
       case 'tp': this.onTeleport(msg); break;
       case 'npcAdd': this.addNpc(msg); break;
@@ -189,7 +210,7 @@ export class GameClient {
         break;
       }
       case 'jail': this.onJail(msg); break;
-      case 'eliminated': this.cutscene.showChoiceOnly(); break;
+      case 'eliminated': this.elimReason = msg.reason || this.elimReason; this.vehicle.exit(); this.cutscene.showChoiceOnly(msg.reason); break;
       default: break;
     }
   }
@@ -203,7 +224,7 @@ export class GameClient {
   }
 
   buildCity(seed) {
-    if (this.cityView) { this.cityView.root.removeFromParent(); disposeTree(this.cityView.root); }
+    if (this.cityView) { this.breakdowns.clear(); this.cityView.root.removeFromParent(); disposeTree(this.cityView.root); }
     this.city = generateCity(seed);
     this.cityView = new CityView(this.city, { onHonk: () => this.audio.play('honk') });
     this.cityView.root.visible = false;
@@ -223,6 +244,8 @@ export class GameClient {
     if (st.phase !== 'day') { this.clock = st.clock; this.clockSrv = st.clock; this.clockAt = 0; }
     this.syncCity();
     this.syncPlayers(st);
+    this.syncCars(st);
+    this.breakdowns.sync(st.breakdowns);
     const meP = st.players.find((p) => p.id === this.myId);
     const wasInVan = this.inVan;
     this.inVan = !!meP?.inVan && st.phase === 'lobby';
@@ -239,6 +262,13 @@ export class GameClient {
     const mb = this.myBiz();
     this.cityView.setMyBusiness(mb ? mb.plot : null);
     const used = new Set(this.state.biz.map((b) => b.plot));
+    // shops with a second floor: stairs, landing, floor and walls upstairs
+    this.upperCols = [];
+    for (const b of this.state.biz) {
+      if ((b.floors || 1) < 2) continue;
+      const plot = this.city.plots[b.plot];
+      this.upperCols.push({ x: plot.x, z: plot.z, cols: upperColliders(plot), plot: b.plot });
+    }
     // empty shops keep their door shut
     this.vacantDoors = this.city.plots.filter((p) => !used.has(p.index)).map((p) => {
       const a = plotToWorld(p, -BIZ.doorHalf, BIZ.z1 - 0.3), b = plotToWorld(p, BIZ.doorHalf, BIZ.z1 + 0.3);
@@ -270,6 +300,9 @@ export class GameClient {
       }
       e.name = p.name; e.wanted = p.wanted; e.inVan = p.inVan; e.bot = p.bot; e.eliminated = p.eliminated;
       e.icon = icons.get(p.id) || '';
+      e.inCar = p.inCar; e.stunned = p.stunned; e.grabbedBy = p.grabbedBy;
+      e.ch.setHeld(p.bat ? 'bat' : null);
+      e.ch.setStunned(!!p.stunned);
     }
     for (const [id, e] of this.players) {
       if (!ids.has(id)) { e.ch.dispose(); e.tag.remove(); this.players.delete(id); }
@@ -279,14 +312,23 @@ export class GameClient {
   onSnap(s) {
     if (this.phase === 'day') { this.clockSrv = s.c; this.clockAt = performance.now(); }
     const seen = new Set();
-    for (const [id, x, y, z, ry, anim, inCity] of s.p) {
+    for (const [id, x, y, z, ry, anim, sc] of s.p) {
       if (id === this.myId) continue;
       const e = this.players.get(id);
       if (!e) continue;
       seen.add(id);
-      const jump = !e.present || !!inCity !== e.inCity || Math.abs(e.x - x) + Math.abs(e.z - z) > 10;
-      e.tx = x; e.ty = y; e.tz = z; e.tr = ry; e.anim = anim; e.inCity = !!inCity; e.present = true;
+      const scene = sc === 1 ? 'city' : sc === 2 ? 'jail' : 'lobby';
+      const jump = !e.present || scene !== e.scene || Math.abs(e.x - x) + Math.abs(e.z - z) > 10;
+      e.tx = x; e.ty = y; e.tz = z; e.tr = ry; e.anim = anim; e.scene = scene; e.inCity = scene === 'city'; e.present = true;
       if (jump) { e.x = x; e.y = y; e.z = z; e.ry = ry; }
+    }
+    for (const [id, x, z, ry, v, hp, drv] of s.v || []) {
+      const c = this.carMeshes.get(id);
+      if (!c) continue;
+      if (this.vehicle.active && this.vehicle.id === id) { c.hp = this.vehicle.hp; continue; }
+      const jump = Math.abs(c.x - x) + Math.abs(c.z - z) > 15;
+      c.tx = x; c.tz = z; c.tr = ry; c.v = v; c.hp = hp; c.drv = !!drv;
+      if (jump || !c.placed) { c.x = x; c.z = z; c.ry = ry; c.placed = true; }
     }
     for (const [id, e] of this.players) if (!seen.has(id)) e.present = false;
     for (const [id, x, z, ry, anim, flags] of s.n) {
@@ -295,13 +337,14 @@ export class GameClient {
       n.tx = x; n.tz = z; n.tr = ry; n.anim = anim; n.flags = flags;
     }
     const cops = new Set();
-    for (const [id, x, z, ry, anim] of s.o) {
+    for (const [id, x, z, ry, anim, inCar] of s.o) {
       const o = this.cops.get(id) || this.makeCop(id, x, z);
       if (!o) continue;
       o.tx = x; o.tz = z; o.tr = ry; o.anim = anim;
+      if (!!inCar !== o.inCar) { o.inCar = !!inCar; if (o.inCar) { o.x = x; o.z = z; } }
       cops.add(id);
     }
-    for (const [id, o] of this.cops) if (!cops.has(id)) { o.ch.dispose(); this.cops.delete(id); }
+    for (const [id, o] of this.cops) if (!cops.has(id)) { o.ch.dispose(); if (o.car) { o.car.removeFromParent(); } this.cops.delete(id); }
   }
 
   addNpc(m) {
@@ -324,9 +367,44 @@ export class GameClient {
     if (!this.cityView) return null;
     const ch = new Character(npcAppearance(hashStr(id) + 77, 'police'), { kind: 'police', outline: true });
     this.cityView.root.add(ch.root);
-    const o = { id, ch, x, z, ry: 0, tx: x, tz: z, tr: 0, anim: 0, outline: true };
+    const o = { id, ch, x, z, ry: 0, tx: x, tz: z, tr: 0, anim: 0, outline: true, inCar: false, car: null };
     this.cops.set(id, o);
     return o;
+  }
+
+  /** Player cars (owned and taxis): meshes follow the snapshots; the one you drive follows you. */
+  syncCars(st) {
+    if (!this.cityView) return;
+    const ids = new Set();
+    for (const c of st.cars || []) {
+      ids.add(c.id);
+      if (this.carMeshes.has(c.id)) continue;
+      const mesh = makeCar(c.color, { taxi: c.kind === 'taxi', wheels: 'dynamic', iridescent: false });
+      mesh.visible = false;
+      this.cityView.root.add(mesh);
+      this.carMeshes.set(c.id, { id: c.id, ownerId: c.ownerId, kind: c.kind, mesh, x: 0, z: 0, ry: 0, tx: 0, tz: 0, tr: 0, v: 0, hp: 100, placed: false, smokeT: 0 });
+    }
+    for (const [id, c] of this.carMeshes) {
+      if (!ids.has(id)) { c.mesh.removeFromParent(); this.carMeshes.delete(id); if (this.vehicle.id === id) this.vehicle.exit(); }
+    }
+  }
+
+  myCar() { for (const c of this.carMeshes.values()) if (c.ownerId === this.myId) return c; return null; }
+
+  onMe(msg) {
+    const prev = this.mine;
+    this.mine = msg;
+    this.phone.refresh();
+    // the host put us in (or out of) a car
+    if (msg.inCar && !this.vehicle.active) {
+      const c = this.carMeshes.get(msg.inCar);
+      if (c) { this.vehicle.enter({ id: c.id, x: c.x, z: c.z, ry: c.ry, hp: c.hp }); this.audio.play('engine'); }
+    } else if (!msg.inCar && this.vehicle.active) {
+      this.vehicle.exit();
+    }
+    if ((msg.stun || 0) > 0 && !(prev?.stun > 0)) this.audio.play('hit');
+    if (msg.grabbing && this.grabbingId !== msg.grabbing) this.grabbingId = msg.grabbing;
+    if (!msg.grabbing) this.grabbingId = null;
   }
 
   onTeleport(m) {
@@ -343,6 +421,11 @@ export class GameClient {
   onEvent(m) {
     if (m.k === 'toast') this.toast(t(m.key, this.params(m.params)), m.kind);
     else if (m.k === 'sfx') this.audio.play(m.s);
+    else if (m.k === 'swing') {
+      const e = m.a === this.myId ? null : this.players.get(m.a);
+      if (e) e.swingUntil = performance.now() + 350;
+      this.audio.play(m.b ? 'hit' : 'swing');
+    } else if (m.k === 'zap') this.addZap(m.o, m.p);
   }
 
   /** '#key' = translated word, '@key' = line from a translated pool, money values get formatted. */
@@ -439,11 +522,13 @@ export class GameClient {
       this.view = v;
       this.lobby.root.visible = v === 'lobby';
       if (this.cityView) this.cityView.root.visible = v === 'city';
+      this.jailView.root.visible = v === 'jail';
       if (v === 'lobby') { this.engine.setPreset('lobby'); this.engine.setFog(30, 120); }
-      this.engine.setPost(v === 'lobby');
+      if (v === 'jail') { this.engine.setPreset('lobby'); this.engine.setFog(20, 60); }
+      this.engine.setPost(v === 'lobby' || v === 'jail');
       if (prev && v !== 'forest' && prev !== 'forest' && !this.ride && !this.pickup) this.fadeIn(0.6);
     }
-    const play = (v === 'lobby' || v === 'city') && !this.ride && !this.pickup;
+    const play = (v === 'lobby' || v === 'city' || v === 'jail') && !this.ride && !this.pickup;
     this.hud.setVisible(play);
     this.hud.el.classList.toggle('in-lobby', v === 'lobby');
     this.lobbyUI.setVisible(play && v === 'lobby');
@@ -635,7 +720,7 @@ export class GameClient {
 
   anyUiOpen() {
     return this.phone.open || this.dialog.open || this.pause.open || this.summary.open || this.lobbyUI.open
-      || this.cutscene.active || this.cutscene.choosing;
+      || this.cutscene.active || this.cutscene.choosing || this.chat.open;
   }
 
   isFrozen() {
@@ -645,9 +730,10 @@ export class GameClient {
 
   relock() {
     if (this.destroyed || this.anyUiOpen() || this.ride) return;
-    if (this.view === 'lobby' || this.view === 'city') this.input.lock();
+    if (this.view === 'lobby' || this.view === 'city' || this.view === 'jail') this.input.lock();
   }
 
+  onChatClosed() { this.relock(); }
   onSideClosed() { this.relock(); }
   onPhoneClosed() { this.relock(); }
   onDialogClosed() { this.relock(); }
@@ -664,7 +750,7 @@ export class GameClient {
     this.unlockAt = now;
     // Esc while playing in town frees the mouse: show the pause menu (but not when a lock bounced right away)
     const held = now - (this.lockedAt || 0) > 600;
-    if (held && this.view === 'city' && this.phase === 'day' && !this.ride && !this.anyUiOpen()) this.pause.show();
+    if (held && (this.view === 'city' || this.view === 'jail') && this.phase === 'day' && !this.ride && !this.anyUiOpen()) this.pause.show();
   }
 
   openSide(kind) {
@@ -705,6 +791,18 @@ export class GameClient {
     const out = collidersNear(this.city, x, z, r);
     for (const c of this.cityView.carColliders(x, z, r + 4)) out.push(c);
     for (const d of this.vacantDoors) if (x > d.x0 - r && x < d.x1 + r && z > d.z0 - r && z < d.z1 + r) out.push(d);
+    for (const u of this.upperCols) if (Math.abs(u.x - x) < r + 16 && Math.abs(u.z - z) < r + 16) out.push(...u.cols);
+    this.breakdowns.colliders(x, z, r, out);
+    // players' cars: three small blocks along the body, so any heading works
+    for (const c of this.carMeshes.values()) {
+      if (!c.placed || (this.vehicle.active && this.vehicle.id === c.id)) continue;
+      if (Math.abs(c.x - x) > r + 3 || Math.abs(c.z - z) > r + 3) continue;
+      const fx = Math.sin(c.ry), fz = Math.cos(c.ry);
+      for (const off of [-1.35, 0, 1.35]) {
+        const bx = c.x + fx * off, bz = c.z + fz * off;
+        out.push({ x0: bx - 0.8, z0: bz - 0.8, x1: bx + 0.8, z1: bz + 0.8, h: 1.5 });
+      }
+    }
     return out;
   }
 
@@ -746,12 +844,14 @@ export class GameClient {
     this.dialog.update();
     this.bigMap.update(dt);
     this.phone.tick(dt);
-    if (this.view === 'city' || this.view === 'lobby') this.hud.update(dt);
+    if (this.view === 'city' || this.view === 'lobby' || this.view === 'jail') this.hud.update(dt);
+    this.chat.update();
+    this.updateJailBanner();
     if (this.view === 'lobby' && !this.ride) this.lobbyUI.update();
     this.boardT -= dt;
     if (this.boardT <= 0) { this.boardT = 0.5; this.updateBoard(); }
     this.updateMusic();
-    const wantLock = !this.anyUiOpen() && !this.ride && !this.pickup && (this.view === 'lobby' || this.view === 'city');
+    const wantLock = !this.anyUiOpen() && !this.ride && !this.pickup && (this.view === 'lobby' || this.view === 'city' || this.view === 'jail');
     this.input.wantLock = wantLock;
     this.lockHint.classList.toggle('hidden', !wantLock || this.input.locked);
   }
@@ -773,14 +873,25 @@ export class GameClient {
       if (this.phone.open) this.phone.close();
       else { this.phone.show(); this.input.unlock(); }
     }
+    if ((inp.hit('KeyT') || inp.hit('Enter')) && !this.chat.open && this.canPause() && !this.anyUiOpen()) {
+      this.chat.show();
+      this.stopHold();
+    }
+    if (inp.wasPressed('Mouse0') && this.mine?.bat && this.view === 'lobby' && this.input.locked && !this.anyUiOpen() && !(this.mine.stun > 0)) {
+      if (performance.now() > this.swingAnim + 450) {
+        this.swingAnim = performance.now() + 350;
+        this.action('swing');
+      }
+    }
   }
 
   canPause() {
-    return !this.cutscene.active && !this.cutscene.choosing && !this.summary.open && !this.ride && !this.pickup && (this.view === 'lobby' || this.view === 'city');
+    return !this.cutscene.active && !this.cutscene.choosing && !this.summary.open && !this.ride && !this.pickup && (this.view === 'lobby' || this.view === 'city' || this.view === 'jail');
   }
 
   canPhone() {
-    return this.canPause() && !this.dialog.open && !this.pause.open && !this.lobbyUI.open && !this.mine?.eliminated && this.jailT <= 0;
+    return this.canPause() && !this.dialog.open && !this.pause.open && !this.lobbyUI.open && !this.mine?.eliminated && this.jailT <= 0
+      && this.myScene !== 'jail' && !(this.mine?.stun > 0) && !this.mine?.grabbedBy;
   }
 
   tickClock() {
@@ -801,32 +912,73 @@ export class GameClient {
       if ((b.usedcar || 0) >= d) mult *= 1.4;
       if ((b.healthyfood || 0) >= d) mult *= 1.15;
       if ((b.fitness || 0) >= d) mult *= 1.25;
+      if ((b.ride || 0) >= d) mult *= 1.2;
     }
     ctrl.speedMult = Math.min(2.2, mult);
-    const { moving } = ctrl.update(dt, inCity ? this.cityEnv : this.lobbyEnv);
+    if (this.vehicle.active && inCity) { this.updateDriving(dt); return; }
+    const inJail = this.myScene === 'jail';
+    const stunned = (me?.stun || 0) > 0;
+    const grabbedBy = me?.grabbedBy && this.players.get(me.grabbedBy);
+    if (stunned || grabbedBy) ctrl.frozen = true;
+    const { moving } = ctrl.update(dt, inCity ? this.cityEnv : inJail ? this.jailEnv : this.lobbyEnv);
     if (ctrl.jumped) { ctrl.jumped = false; this.audio.play('jump'); }
     ctrl.landed = false;
     if (!moving && ctrl.grounded && (me?.channel || this.dialog.open)) ctrl.anim = ANIM.interact;
+    if (grabbedBy) {
+      // carried in front of whoever grabbed us
+      const fx = Math.sin(grabbedBy.ry), fz = Math.cos(grabbedBy.ry);
+      ctrl.pos.set(grabbedBy.x + fx * 0.85, grabbedBy.y + 0.3, grabbedBy.z + fz * 0.85);
+      ctrl.ry = grabbedBy.ry + Math.PI;
+      ctrl.anim = ANIM.grabbed;
+    } else if (stunned) ctrl.anim = ANIM.stunned;
+    else if (me?.grabbing) ctrl.anim = ANIM.carry;
+    if (performance.now() < this.swingAnim) ctrl.anim = ANIM.swing;
     // the lobby van: walking in or out of it is how you get on board
     if (!inCity && st?.phase === 'lobby' && me && !me.eliminated) {
       const inside = insideVan(ctrl.pos.x, ctrl.pos.y, ctrl.pos.z);
       if (inside !== this.vanSent) { this.vanSent = inside; this.action('van', { in: inside }); }
     }
     this.insidePlot = inCity && this.city ? this.plotAt(ctrl.pos.x, ctrl.pos.z) : null;
-    const camBoxes = inCity ? this.cityColliders(ctrl.pos.x, ctrl.pos.z, ctrl.dist + 2) : this.lobbyCamBoxes;
+    const camBoxes = inCity ? this.cityColliders(ctrl.pos.x, ctrl.pos.z, ctrl.dist + 2) : inJail ? this.jailCamBoxes : this.lobbyCamBoxes;
     // inside a shop the camera stays inside too (the open door counts as a wall for the camera) and under the ceiling
     if (this.insidePlot != null) {
       const plot = this.city.plots[this.insidePlot];
-      camBoxes.push(this.doorBox(plot), this.ceilingBox(plot));
+      if (ctrl.pos.y > 3) camBoxes.push(upperCeiling(plot));
+      else camBoxes.push(this.doorBox(plot), this.ceilingBox(plot));
     }
     ctrl.updateCamera(dt, (o, d, max) => rayBoxes(o, d, max, camBoxes));
     const cam = this.engine.camera;
     if (!inCity && cam.position.y > LOBBY_CEILING) { cam.position.y = LOBBY_CEILING; cam.lookAt(ctrl.camLook); }
     this.me.root.position.copy(ctrl.pos);
     this.me.root.rotation.y = ctrl.ry;
+    this.me.setHeld(me?.bat ? 'bat' : me?.order ? 'box' : null);
+    this.me.setStunned(stunned);
     this.me.update(dt, ctrl.anim);
     // hide our own body when the camera is squeezed against it (small rooms, behind the counter)
     this.me.root.visible = this.view === this.myScene && !ctrl.first && ctrl.camDist > 1.2;
+    this.sendPosition(dt);
+  }
+
+  /** Driving our car: local physics, chase camera, the host gets the car's position. */
+  updateDriving(dt) {
+    const v = this.vehicle, ctrl = this.ctrl;
+    const frozen = this.anyUiOpen() || (this.mine?.stun || 0) > 0;
+    const before = v.hp;
+    v.boost = (this.mine?.buffs?.tuneup || 0) >= (this.state?.day || 0) ? 1.1 : 1;
+    v.update(dt, (x, z, r) => this.cityColliders(x, z, r), frozen);
+    if (v.crash > 6) this.audio.play('crash');
+    if (before > 0 && v.hp <= 0) this.toast(t('toast.carBroken'), 'bad');
+    ctrl.pos.set(v.x, 0.12, v.z);
+    ctrl.ry = v.ry;
+    ctrl.anim = ANIM.sit;
+    this.insidePlot = null;
+    const look = this.input.look();
+    const camBoxes = this.cityColliders(v.x, v.z, 10);
+    v.updateCamera(dt, look, (o, d, max) => rayBoxes(o, d, max, camBoxes));
+    ctrl.yaw = v.ry + Math.PI;
+    const c = this.carMeshes.get(v.id);
+    if (c) { c.x = v.x; c.z = v.z; c.ry = v.ry; c.v = v.v; c.hp = v.hp; c.tx = v.x; c.tz = v.z; c.tr = v.ry; c.placed = true; }
+    this.me.root.visible = false;
     this.sendPosition(dt);
   }
 
@@ -836,7 +988,8 @@ export class GameClient {
     this.sendT = SEND_INTERVAL;
     const p = this.ctrl.pos, r2 = (v) => Math.round(v * 100) / 100;
     const msg = { t: 'p', x: r2(p.x), y: r2(p.y), z: r2(p.z), ry: r2(this.ctrl.ry), a: this.ctrl.anim };
-    const key = `${msg.x},${msg.y},${msg.z},${msg.ry},${msg.a}`;
+    if (this.vehicle.active) { const v = this.vehicle; msg.car = [r2(v.x), r2(v.z), r2(v.ry), r2(v.v), Math.round(v.hp)]; }
+    const key = `${msg.x},${msg.y},${msg.z},${msg.ry},${msg.a},${msg.car ? msg.car[4] : ''}`;
     if (key === this.lastSent && this.idleSend > 0) { this.idleSend -= SEND_INTERVAL; return; }
     this.lastSent = key;
     this.idleSend = 1;
@@ -846,8 +999,9 @@ export class GameClient {
   updateEntities(dt) {
     const view = this.view, cam = this.engine.camera.position;
     const k = 1 - Math.exp(-12 * dt);
+    const now = performance.now();
     for (const e of this.players.values()) {
-      const show = e.present && ((e.inCity && view === 'city') || (!e.inCity && view === 'lobby'));
+      const show = e.present && e.scene === view && !e.inCar;
       e.ch.root.visible = show;
       if (!show) continue;
       e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; e.z += (e.tz - e.z) * k;
@@ -855,11 +1009,96 @@ export class GameClient {
       e.ch.root.position.set(e.x, e.y, e.z);
       e.ch.root.rotation.y = e.ry;
       this.setOutline(e, Math.hypot(e.x - cam.x, e.z - cam.z) < OUTLINE_DIST);
-      e.ch.update(dt, e.anim);
+      e.ch.update(dt, now < (e.swingUntil || 0) ? ANIM.swing : e.anim);
     }
+    if (view === 'jail') this.jailView.update(dt);
+    this.updateZaps(dt);
     if (view !== 'city') return;
     for (const n of this.npcs.values()) this.updateNpc(n, dt, k, cam);
-    for (const o of this.cops.values()) this.updateNpc(o, dt, k, cam);
+    for (const o of this.cops.values()) this.updateCop(o, dt, k, cam);
+    this.updateCars(dt, k);
+    this.breakdowns.update(dt);
+  }
+
+  updateCop(o, dt, k, cam) {
+    if (o.inCar) {
+      // chasing by car: the officer rides in a patrol car with the lights on
+      if (!o.car) { o.car = makeCar(null, { police: true }); this.cityView.root.add(o.car); }
+      o.x += (o.tx - o.x) * k; o.z += (o.tz - o.z) * k; o.ry = angleLerp(o.ry, o.tr, k);
+      o.car.visible = true;
+      o.car.position.set(o.x, 0, o.z);
+      o.car.rotation.y = o.ry;
+      const on = Math.sin(performance.now() / 90) > 0;
+      if (o.car.userData.lightR) { o.car.userData.lightR.material.emissiveIntensity = on ? 2.2 : 0.2; o.car.userData.lightB.material.emissiveIntensity = on ? 0.2 : 2.2; }
+      o.ch.root.visible = false;
+      return;
+    }
+    if (o.car) o.car.visible = false;
+    this.updateNpc(o, dt, k, cam);
+  }
+
+  updateCars(dt, k) {
+    for (const c of this.carMeshes.values()) {
+      const mine = this.vehicle.active && this.vehicle.id === c.id;
+      if (!mine) { c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k; c.ry = angleLerp(c.ry, c.tr, k); }
+      c.mesh.visible = c.placed;
+      c.mesh.position.set(c.x, 0.02, c.z);
+      c.mesh.rotation.y = c.ry;
+      const spin = (c.v || 0) * dt / 0.39;
+      const wheels = c.mesh.userData.wheels || [];
+      wheels.forEach((w, i) => {
+        w.rotation.x += spin;
+        if (i % 2 === 1) w.rotation.y = mine ? this.vehicle.steerVis * 0.45 : 0; // front wheels steer
+      });
+      // a damaged car smokes
+      if (c.hp < 35 && c.placed) {
+        c.smokeT -= dt;
+        if (c.smokeT <= 0) { c.smokeT = c.hp <= 0 ? 0.08 : 0.2; this.addSmoke(c.x + Math.sin(c.ry) * 1.9, c.z + Math.cos(c.ry) * 1.9); }
+      }
+    }
+    for (let i = this.smokes.length - 1; i >= 0; i--) {
+      const s = this.smokes[i];
+      s.life -= dt;
+      s.mesh.position.y += dt * 0.9;
+      s.mesh.scale.multiplyScalar(1 + dt * 0.9);
+      s.mesh.material.opacity = Math.max(0, s.life / 1.6) * 0.5;
+      if (s.life <= 0) { s.mesh.removeFromParent(); s.mesh.material.dispose(); this.smokes.splice(i, 1); }
+    }
+  }
+
+  addSmoke(x, z) {
+    if (this.smokes.length > 60) return;
+    const m = new THREE.Mesh(SMOKE_GEO, new THREE.MeshBasicMaterial({ color: '#5c5c66', transparent: true, opacity: 0.5, depthWrite: false }));
+    m.position.set(x + (Math.random() - 0.5) * 0.4, 1.0, z + (Math.random() - 0.5) * 0.4);
+    m.scale.setScalar(0.4 + Math.random() * 0.3);
+    this.cityView.root.add(m);
+    this.smokes.push({ mesh: m, life: 1.6 });
+  }
+
+  /** Taser: a jagged blue line from the officer to the target for a moment. */
+  addZap(copId, pid) {
+    const o = this.cops.get(copId);
+    const target = pid === this.myId ? { x: this.ctrl.pos.x, y: this.ctrl.pos.y, z: this.ctrl.pos.z } : this.players.get(pid);
+    if (!o || !target || !this.cityView) return;
+    const pts = [];
+    const ax = o.x, az = o.z, bx = target.x, bz = target.z;
+    for (let i = 0; i <= 8; i++) {
+      const k = i / 8, j = i === 0 || i === 8 ? 0 : 0.18;
+      pts.push(new THREE.Vector3(ax + (bx - ax) * k + (Math.random() - 0.5) * j, 1.2 + (Math.random() - 0.5) * j, az + (bz - az) * k + (Math.random() - 0.5) * j));
+    }
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#7fd8ff', transparent: true, opacity: 1 }));
+    this.cityView.root.add(line);
+    this.zaps.push({ line, life: 0.4 });
+    this.audio.play('zap');
+  }
+
+  updateZaps(dt) {
+    for (let i = this.zaps.length - 1; i >= 0; i--) {
+      const z = this.zaps[i];
+      z.life -= dt;
+      z.line.material.opacity = Math.max(0, z.life / 0.4);
+      if (z.life <= 0) { z.line.removeFromParent(); z.line.geometry.dispose(); z.line.material.dispose(); this.zaps.splice(i, 1); }
+    }
   }
 
   updateNpc(n, dt, k, cam) {
@@ -888,6 +1127,7 @@ export class GameClient {
       const q = this.engine.quality;
       this.engine.setFog(q === 'low' ? 60 : 90, q === 'low' ? 260 : q === 'high' ? 520 : 380);
       const cine = this.ride || this.pickup;
+      this.cityView.setDrop(cine ? null : jobTarget(this));
       this.cityView.update(dt, { dark, player: cine ? null : this.ctrl.pos, insidePlot: cine ? null : this.insidePlot, beacons: !this.pickup });
       if (!cine) this.engine.follow(this.ctrl.pos.x, this.ctrl.pos.y, this.ctrl.pos.z);
     } else if (this.view === 'lobby') {
@@ -938,7 +1178,7 @@ export class GameClient {
   nearestPlayer(pos, maxD, filter) {
     let best = null, bd = maxD;
     for (const e of this.players.values()) {
-      if (!e.present || !e.inCity) continue;
+      if (!e.present || e.scene !== this.view || e.inCar) continue;
       const d = Math.hypot(e.x - pos.x, e.z - pos.z);
       if (d < bd && filter(e)) { bd = d; best = e; }
     }
@@ -956,13 +1196,45 @@ export class GameClient {
     this.myRobbed = !!myB?.robbing;
     const free = !!(st && me) && !this.anyUiOpen() && !this.ride;
 
-    if (free && this.view === 'lobby') {
+    const stunned = (me?.stun || 0) > 0 || !!me?.grabbedBy;
+    if (free && !stunned && this.myScene === this.view && (this.view === 'lobby' || this.view === 'city')) {
+      // a stunned player close by can be grabbed while E is held
+      if (!me.grabbing && !me.inCar) {
+        const victim = this.nearestPlayer(pos, STUN.grabRange, (e) => e.stunned && !e.grabbedBy && e.scene === this.view);
+        if (victim) eAct = { text: t('prompt.grab', { n: victim.name }), icon: 'hand', grab: victim.id };
+      } else if (me.grabbing) {
+        const g = this.players.get(me.grabbing);
+        infos.push({ icon: 'hand', text: t('prompt.grabbing', { n: g?.name || '' }) });
+      }
+    }
+    if (free && !stunned && this.view === 'lobby' && !eAct) {
       const d = (x, z) => Math.hypot(pos.x - x, pos.z - z);
-      if (d(LOBBY.wardrobe.x, LOBBY.wardrobe.z) < 3.4) eAct = { text: t('prompt.wardrobe'), icon: 'hanger', run: () => this.openSide('wardrobe') };
+      if (d(BAT_RACK.x, BAT_RACK.z) < 2.8) eAct = { text: t(me.bat ? 'prompt.dropBat' : 'prompt.takeBat'), icon: 'bat', run: () => this.action('takeBat') };
+      else if (d(LOBBY.wardrobe.x, LOBBY.wardrobe.z) < 3.4) eAct = { text: t('prompt.wardrobe'), icon: 'hanger', run: () => this.openSide('wardrobe') };
       else if (d(LOBBY.shop.x, LOBBY.shop.z) < 3.4) eAct = { text: t('prompt.shop'), icon: 'vending', run: () => this.openSide('shop') };
+      if (me.bat && !me.grabbing) infos.push({ icon: 'bat', text: t('prompt.swing') });
+    }
+    if (this.view === 'jail' && this.myScene === 'jail' && me) {
+      infos.push({ icon: 'lock', text: me.eliminated ? t('jail.forever') : t('jail.until', { d: me.jailUntil || st?.day || 1 }) });
     }
 
-    if (free && this.view === 'city' && st.phase === 'day' && !me.jail && !me.eliminated && this.jailT <= 0) {
+    // the car: get in (E) when standing by it, get out (E) while driving
+    if (free && !stunned && this.view === 'city' && st?.phase === 'day' && me && !me.eliminated && this.jailT <= 0) {
+      if (this.vehicle.active) {
+        eAct = { text: t('prompt.carOut'), icon: 'car', run: () => this.leaveCar() };
+        const ca = carAction(this);
+        if (ca?.info) infos.push({ icon: 'car', text: ca.info }); else if (ca) fAct = ca;
+        if (this.vehicle.hp < 30) infos.push({ icon: 'wrench', text: this.vehicle.hp <= 0 ? t('prompt.carDead') : t('prompt.carDamaged') });
+      } else if (!eAct && !me.grabbing) {
+        const c = this.myCar();
+        if (c && c.placed && Math.hypot(pos.x - c.x, pos.z - c.z) < 3.6) {
+          if (c.hp <= 0) infos.push({ icon: 'wrench', text: t('prompt.carDead') });
+          else eAct = { text: t('prompt.carIn'), icon: 'car', run: () => this.action('carIn', { id: c.id }) };
+        }
+      }
+    }
+
+    if (free && !stunned && !this.vehicle.active && this.view === 'city' && st.phase === 'day' && !me.jail && !me.eliminated && this.jailT <= 0) {
       const day = st.day;
       const surveil = !!myB && (myB.pausedUntil || 0) >= day;
       const myPlot = myB ? this.city.plots[myB.plot] : null;
@@ -1015,11 +1287,21 @@ export class GameClient {
           }
         }
       }
+      // jobs: orders, broken-down cars, buyers, taxi customers
+      if (!eAct) {
+        const ja = footAction(this, { pos, myB, nearCounter: this.nearOwnCounter });
+        if (ja?.info) infos.push({ icon: 'taxi', text: ja.info }); else if (ja) eAct = ja;
+      }
+      // the till of your branch
+      const br = branchRegister(this);
+      if (!fAct && br && br.register > 0 && Math.hypot(pos.x - br.x, pos.z - br.z) < 5.2) {
+        fAct = { text: t('prompt.deposit', { v: formatMoney(br.register) }), run: () => this.action('deposit') };
+      }
       // pedestrians: pickpocket (hold E)
       if (!eAct) {
         let best = null, bd = 2.3;
         for (const n of this.npcs.values()) {
-          if (n.flags & 13) continue; // at a counter, already robbed or running away
+          if (n.flags & 29) continue; // at a counter, already robbed, running away or waiting for a job
           const d = Math.hypot(pos.x - n.x, pos.z - n.z);
           if (d < bd && !(myPlot && insideBusiness(myPlot, n.x, n.z))) { bd = d; best = n; }
         }
@@ -1031,9 +1313,12 @@ export class GameClient {
     }
 
     if (eAct && !this.holding && inp.wasPressed('KeyE')) {
-      if (eAct.hold) { this.holding = eAct.hold; this.action('chStart', eAct.hold); }
+      if (eAct.grab) { this.grabHeld = eAct.grab; this.action('grab', { target: eAct.grab }); }
+      else if (eAct.hold) { this.holding = eAct.hold; this.action('chStart', eAct.hold); }
       else eAct.run();
     }
+    // the grab lasts as long as E is held
+    if (this.grabHeld && (!inp.isDown('KeyE') || !free)) { this.grabHeld = null; this.action('grabStop'); }
     if (fAct && inp.wasPressed('KeyF')) fAct.run();
     if (this.holding && (!inp.isDown('KeyE') || !free || !this.holdValid(pos))) this.stopHold();
 
@@ -1048,11 +1333,48 @@ export class GameClient {
       progress = clamp((ch.t + (performance.now() - this.chLocal.at) / 1000) / ch.total, 0, 1);
       if (ch.kind === 'hack' && !this.holding) prompts.unshift({ key: null, text: t('jobs.hacking'), icon: 'hacking' });
     } else this.chLocal = null;
-    if (this.view === 'lobby' || this.view === 'city') this.hud.setPrompts(prompts, progress);
+    if (this.view === 'lobby' || this.view === 'city' || this.view === 'jail') this.hud.setPrompts(prompts, progress);
+  }
+
+  /** Out of the car on the driver's side (or the other side, or behind, if that is blocked). */
+  leaveCar() {
+    const v = this.vehicle;
+    if (!v.active) return;
+    const fx = Math.sin(v.ry), fz = Math.cos(v.ry);
+    const spots = [[fz * 1.9, -fx * 1.9], [-fz * 1.9, fx * 1.9], [-fx * 3.4, -fz * 3.4], [fx * 3.4, fz * 3.4]];
+    let x = v.x + spots[0][0], z = v.z + spots[0][1];
+    for (const [ox, oz] of spots) {
+      const px = v.x + ox, pz = v.z + oz;
+      const blocked = this.cityColliders(px, pz, 1).some((c) => (c.h ?? 9) > 0.5 && !(c.y0 > 1.5) && px > c.x0 - 0.4 && px < c.x1 + 0.4 && pz > c.z0 - 0.4 && pz < c.z1 + 0.4);
+      if (!blocked) { x = px; z = pz; break; }
+    }
+    const id = v.id;
+    v.exit();
+    this.ctrl.teleport(x, 0, z, v.ry);
+    this.ctrl.yaw = v.ry + Math.PI;
+    const c = this.carMeshes.get(id);
+    if (c) { c.v = 0; }
+    this.action('carOut', { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 });
+    this.lastSent = '';
+    this.audio.play('door');
+  }
+
+  updateJailBanner() {
+    const me = this.mine;
+    const show = this.myScene === 'jail' && this.view === 'jail' && !!me && !this.cutscene.active && !this.cutscene.choosing;
+    let text = !show ? '' : me.eliminated ? t('jail.bannerForever') : t('jail.banner', { d: me.jailUntil || this.state?.day || 1 });
+    if (show && this.state?.fast && !me.eliminated) text += ` · ${t('jail.fast')}`;
+    if (text !== this.jailBannerText) {
+      this.jailBannerText = text;
+      this.jailBanner.textContent = text;
+      this.jailBanner.classList.toggle('hidden', !show);
+    }
   }
 
   holdValid(pos) {
     const hd = this.holding;
+    const job = holdOk(this, hd, pos);
+    if (job != null) return job;
     if (hd.kind === 'pick') {
       const n = this.npcs.get(hd.target);
       return !!n && Math.hypot(pos.x - n.x, pos.z - n.z) < 3.0;
@@ -1084,9 +1406,16 @@ export class GameClient {
     if (this.input.onLockChange) this.input.onLockChange = null;
     this.input.wantLock = false;
     this.input.unlock();
+    this.chat.close?.();
+    this.vehicle.exit();
+    this.breakdowns.clear();
     for (const e of this.players.values()) e.ch.dispose();
     for (const n of this.npcs.values()) n.ch.dispose();
     for (const o of this.cops.values()) o.ch.dispose();
+    for (const z of this.zaps) { z.line.geometry.dispose(); z.line.material.dispose(); }
+    for (const sm of this.smokes) sm.mesh.material.dispose();
+    this.zaps = []; this.smokes = []; this.carMeshes.clear();
+    this.jailView.root.removeFromParent(); disposeTree(this.jailView.root);
     this.players.clear(); this.npcs.clear(); this.cops.clear();
     this.me.dispose();
     if (this.cityView) { this.cityView.root.removeFromParent(); disposeTree(this.cityView.root); }

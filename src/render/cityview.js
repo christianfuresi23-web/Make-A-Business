@@ -166,47 +166,132 @@ export class CityView {
         w.box(x1 + inset, yy, z, 0.1, hh, pw, glass);
       }
     };
+    // a framed window on a facade: frame and sill (solid), glass (lit at night)
+    const framed = (fx, fy, fz, axis, pw, ph, out, frame = '#f8f9fa', shutter = null) => {
+      const along = axis === 'x';
+      b.box(fx, fy, fz, along ? pw + 0.32 : 0.08, ph + 0.32, along ? 0.08 : pw + 0.32, frame);
+      w.box(fx + (along ? 0 : out * 0.05), fy, fz + (along ? out * 0.05 : 0), along ? pw : 0.06, ph, along ? 0.06 : pw, glass);
+      b.box(fx + (along ? 0 : out * 0.12), fy - ph / 2 - 0.14, fz + (along ? out * 0.12 : 0), along ? pw + 0.5 : 0.26, 0.12, along ? 0.26 : pw + 0.5, frame);
+      if (shutter) for (const sd of [-1, 1]) {
+        const o = (pw / 2 + 0.38) * sd;
+        b.box(fx + (along ? o : out * 0.04), fy, fz + (along ? out * 0.04 : o), along ? 0.42 : 0.06, ph + 0.1, along ? 0.06 : 0.42, shutter);
+      }
+    };
+    // facade helpers: face -> [outward sign, axis, fixed coordinate, from, to]
+    const faces = { n: [-1, 'x', z0, x0, x1], s: [1, 'x', z1, x0, x1], w: [-1, 'z', x0, z0, z1], e: [1, 'z', x1, z0, z1] };
     if (bd.tower) {
-      b.aabb(x0, y0, z0, x1, y0 + h, z1, color);
-      b.aabb(x0 - 0.15, y0, z0 - 0.15, x1 + 0.15, y0 + 3.2, z1 + 0.15, dark);
-      for (let y = 5; y < h - 2; y += 3.6) {
-        w.box(cx, y0 + y, z0 - 0.06, W - 1.6, 1.6, 0.1, glass);
-        w.box(cx, y0 + y, z1 + 0.06, W - 1.6, 1.6, 0.1, glass);
-        w.box(x0 - 0.06, y0 + y, cz, 0.1, 1.6, D - 1.6, glass);
-        w.box(x1 + 0.06, y0 + y, cz, 0.1, 1.6, D - 1.6, glass);
+      const trimC = mix(color, '#ffffff', 0.35), deep = mix(color, '#000000', 0.4);
+      const floorH = 3.6, top = h - (h > 30 ? 4 : 0);
+      b.aabb(x0, y0, z0, x1, y0 + top, z1, color);
+      // podium with a glass lobby on the street side
+      b.aabb(x0 - 0.2, y0, z0 - 0.2, x1 + 0.2, y0 + 4.2, z1 + 0.2, deep);
+      b.aabb(x0 - 0.35, y0 + 4.2, z0 - 0.35, x1 + 0.35, y0 + 4.5, z1 + 0.35, trimC);
+      // curtain wall: a glass band per floor, slab lines and vertical mullions
+      for (let y = 5.4; y < top - 1.5; y += floorH) {
+        w.box(cx, y0 + y + 0.9, z0 - 0.06, W - 0.6, 2.2, 0.1, glass);
+        w.box(cx, y0 + y + 0.9, z1 + 0.06, W - 0.6, 2.2, 0.1, glass);
+        w.box(x0 - 0.06, y0 + y + 0.9, cz, 0.1, 2.2, D - 0.6, glass);
+        w.box(x1 + 0.06, y0 + y + 0.9, cz, 0.1, 2.2, D - 0.6, glass);
+        b.aabb(x0 - 0.16, y0 + y - 0.35, z0 - 0.16, x1 + 0.16, y0 + y - 0.05, z1 + 0.16, trimC);
       }
-      b.aabb(x0 - 0.3, y0 + h, z0 - 0.3, x1 + 0.3, y0 + h + 0.6, z1 + 0.3, dark);
-      if (r.chance(0.7)) b.boxB(cx + r.float(-W / 4, W / 4), y0 + h + 0.6, cz + r.float(-D / 4, D / 4), 3, 1.6, 2.4, '#dee2e6');
-      if (r.chance(0.5)) b.boxB(cx, y0 + h + 0.6, cz, 0.25, r.float(4, 9), 0.25, '#adb5bd');
-      // entrance
-      this.doorOn(b, face, x0, z0, x1, z1, y0, 2.8, 3.2, '#22313f');
-    } else if (bd.roof) {
-      b.aabb(x0, y0, z0, x1, y0 + h, z1, color);
-      b.aabb(x0 - 0.1, y0, z0 - 0.1, x1 + 0.1, y0 + 0.6, z1 + 0.1, dark);
-      const alongX = W >= D;
-      b.gable(cx, y0 + h, cz, W + 0.8, D + 0.8, Math.min(W, D) * 0.28, bd.roof, alongX);
-      if (r.chance(0.5)) b.boxB(cx + (alongX ? W / 4 : 0), y0 + h, cz + (alongX ? 0 : D / 4), 0.8, 2.6, 0.8, '#8d5524');
-      winRow(y0 + 2.3, 1.3, 0.06, 4.2, 1.5);
-      if (h > 6.6) winRow(y0 + 4.9, 1.1, 0.06, 4.2, 1.5);
-      this.doorOn(b, face, x0, z0, x1, z1, y0, 2.2, 1.3, '#7f5539');
-    } else if (bd.shop) {
-      b.aabb(x0, y0, z0, x1, y0 + h, z1, color);
-      b.aabb(x0 - 0.2, y0 + h, z0 - 0.2, x1 + 0.2, y0 + h + 0.4, z1 + 0.2, dark);
-      // shop window + awning on the street side
-      const aw = bd.awning;
-      const off = 0.07;
-      if (face === 'n' || face === 's') {
-        const z = face === 'n' ? z0 - off : z1 + off, s = face === 'n' ? -1 : 1;
-        w.box(cx, y0 + 1.7, z, W - 3, 2.2, 0.1, glass);
-        b.box(cx, y0 + 3.3, z + s * 0.8, W - 1, 0.12, 1.8, aw, 0, s * 0.3);
-        b.box(cx, y0 + h - 0.9, z + s * 0.05, W * 0.6, 1.1, 0.12, mix(aw, '#ffffff', 0.6));
+      const mull = 2.6, mh = top - 5;
+      for (let x = x0 + mull; x < x1 - 0.5; x += mull) {
+        b.box(x, y0 + 4.5 + mh / 2, z0 - 0.12, 0.16, mh, 0.2, deep);
+        b.box(x, y0 + 4.5 + mh / 2, z1 + 0.12, 0.16, mh, 0.2, deep);
+      }
+      for (let z = z0 + mull; z < z1 - 0.5; z += mull) {
+        b.box(x0 - 0.12, y0 + 4.5 + mh / 2, z, 0.2, mh, 0.16, deep);
+        b.box(x1 + 0.12, y0 + 4.5 + mh / 2, z, 0.2, mh, 0.16, deep);
+      }
+      // corner pilasters
+      for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) b.box(px, y0 + top / 2, pz, 0.7, top, 0.7, trimC);
+      // crown: a setback on the tallest towers, then a parapet
+      if (top < h) {
+        b.aabb(x0 + 2, y0 + top, z0 + 2, x1 - 2, y0 + h, z1 - 2, mix(color, '#ffffff', 0.15));
+        b.aabb(x0 - 0.2, y0 + top, z0 - 0.2, x1 + 0.2, y0 + top + 0.5, z1 + 0.2, trimC);
+        for (let y = top + 1; y < h - 0.8; y += 1.6) w.box(cx, y0 + y, z0 + 1.94, W - 5, 0.9, 0.1, glass);
+      }
+      b.aabb(x0 + (top < h ? 1.7 : -0.3), y0 + h, z0 + (top < h ? 1.7 : -0.3), x1 - (top < h ? 1.7 : -0.3), y0 + h + 0.7, z1 - (top < h ? 1.7 : -0.3), deep);
+      // roof gear
+      if (r.chance(0.7)) b.boxB(cx + r.float(-W / 5, W / 5), y0 + h + 0.7, cz + r.float(-D / 5, D / 5), 3, 1.6, 2.4, '#dee2e6');
+      if (r.chance(0.5)) { b.boxB(cx - W / 5, y0 + h + 0.7, cz + D / 6, 2.2, 2.6, 2.2, '#8d6e63'); b.boxB(cx - W / 5, y0 + h + 3.3, cz + D / 6, 2.5, 0.3, 2.5, '#5d4037'); }
+      if (r.chance(0.5)) b.boxB(cx + W / 6, y0 + h + 0.7, cz - D / 6, 0.25, r.float(5, 10), 0.25, '#adb5bd');
+      // entrance with a canopy
+      const [sg, ax, fixed] = faces[face];
+      if (ax === 'x') {
+        w.box(cx, y0 + 2.0, fixed + sg * 0.25, W * 0.55, 3.0, 0.1, glass);
+        b.box(cx, y0 + 3.7, fixed + sg * 1.3, 6, 0.25, 2.6, trimC);
       } else {
-        const x = face === 'w' ? x0 - off : x1 + off, s = face === 'w' ? -1 : 1;
-        w.box(x, y0 + 1.7, cz, 0.1, 2.2, D - 3, glass);
-        b.box(x + s * 0.8, y0 + 3.3, cz, 1.8, 0.12, D - 1, aw, 0, 0, -s * 0.3);
-        b.box(x + s * 0.05, y0 + h - 0.9, cz, 0.12, 1.1, D * 0.6, mix(aw, '#ffffff', 0.6));
+        w.box(fixed + sg * 0.25, y0 + 2.0, cz, 0.1, 3.0, D * 0.55, glass);
+        b.box(fixed + sg * 1.3, y0 + 3.7, cz, 2.6, 0.25, 6, trimC);
       }
-      if (h > 7) winRow(y0 + h - 2.6, 1.1, 0.06, 3.6, 1.4);
+      this.doorOn(b, face, x0 - 0.2, z0 - 0.2, x1 + 0.2, z1 + 0.2, y0, 2.8, 2.6, '#22313f');
+    } else if (bd.roof) {
+      // a house: plinth, cornice, framed windows (shutters on some), porch over the door, chimney, a balcony on two-storey ones
+      b.aabb(x0, y0, z0, x1, y0 + h, z1, color);
+      b.aabb(x0 - 0.12, y0, z0 - 0.12, x1 + 0.12, y0 + 0.7, z1 + 0.12, dark);
+      b.aabb(x0 - 0.16, y0 + h - 0.25, z0 - 0.16, x1 + 0.16, y0 + h, z1 + 0.16, '#f8f9fa');
+      const alongX = W >= D;
+      b.gable(cx, y0 + h, cz, W + 1.0, D + 1.0, Math.min(W, D) * 0.32, bd.roof, alongX);
+      if (r.chance(0.6)) b.boxB(cx + (alongX ? W / 4 : 0), y0 + h, cz + (alongX ? 0 : D / 4), 0.9, 2.9, 0.9, '#8d5524');
+      const shutter = r.chance(0.55) ? r.pick(['#2a9d8f', '#264653', '#e76f51', '#6d597a', '#ffffff']) : null;
+      const rows = h > 6.6 ? [y0 + 2.3, y0 + 5.0] : [y0 + 2.3];
+      const opp = { n: 's', s: 'n', w: 'e', e: 'w' }[face];
+      for (const [fk, [sg, ax, fixed, from, to]] of Object.entries(faces)) {
+        const len = to - from, n = Math.max(1, Math.floor(len / 3.6));
+        for (let k = 0; k < n; k++) {
+          const at = from + (len * (k + 0.5)) / n;
+          for (const yy of rows) {
+            if (fk === face && yy === rows[0] && Math.abs(at - (ax === 'x' ? cx : cz)) < 1.6) continue; // the door goes there
+            const sh = fk === face || fk === opp ? shutter : null;
+            if (ax === 'x') framed(at, yy, fixed + sg * 0.04, 'x', 1.3, 1.25, sg, '#f8f9fa', sh);
+            else framed(fixed + sg * 0.04, yy, at, 'z', 1.3, 1.25, sg, '#f8f9fa', sh);
+          }
+        }
+      }
+      // door with a little porch roof and a step
+      const [sg, ax, fixed] = faces[face];
+      if (ax === 'x') {
+        b.box(cx, y0 + 0.1, fixed + sg * 0.6, 2.2, 0.2, 1.2, '#ced4da');
+        b.box(cx, y0 + 2.75, fixed + sg * 0.75, 2.4, 0.16, 1.5, bd.roof);
+        for (const sd of [-1, 1]) b.box(cx + sd * 1.05, y0 + 1.35, fixed + sg * 1.35, 0.14, 2.7, 0.14, '#f8f9fa');
+        if (h > 6.6) { b.box(cx, y0 + 3.85, fixed + sg * 0.6, 3.2, 0.14, 1.2, '#f8f9fa'); b.box(cx, y0 + 4.35, fixed + sg * 1.15, 3.2, 0.8, 0.08, '#e9ecef'); }
+      } else {
+        b.box(fixed + sg * 0.6, y0 + 0.1, cz, 1.2, 0.2, 2.2, '#ced4da');
+        b.box(fixed + sg * 0.75, y0 + 2.75, cz, 1.5, 0.16, 2.4, bd.roof);
+        for (const sd of [-1, 1]) b.box(fixed + sg * 1.35, y0 + 1.35, cz + sd * 1.05, 0.14, 2.7, 0.14, '#f8f9fa');
+        if (h > 6.6) { b.box(fixed + sg * 0.6, y0 + 3.85, cz, 1.2, 0.14, 3.2, '#f8f9fa'); b.box(fixed + sg * 1.15, y0 + 4.35, cz, 0.08, 0.8, 3.2, '#e9ecef'); }
+      }
+      this.doorOn(b, face, x0, z0, x1, z1, y0, 2.2, 1.2, r.pick(['#7f5539', '#264653', '#9d0208', '#3d405b']));
+    } else if (bd.shop) {
+      // a corner shop: shop window, awning, a sign band, framed windows upstairs and a cornice
+      b.aabb(x0, y0, z0, x1, y0 + h, z1, color);
+      b.aabb(x0 - 0.25, y0 + h - 0.1, z0 - 0.25, x1 + 0.25, y0 + h + 0.45, z1 + 0.25, '#f8f9fa');
+      b.aabb(x0 - 0.12, y0, z0 - 0.12, x1 + 0.12, y0 + 0.5, z1 + 0.12, dark);
+      const aw = bd.awning;
+      const [sg, ax, fixed] = faces[face];
+      if (ax === 'x') {
+        const z = fixed + sg * 0.07;
+        w.box(cx, y0 + 1.75, z, W - 3, 2.3, 0.1, glass);
+        b.box(cx, y0 + 1.75, z - sg * 0.02, W - 2.6, 2.7, 0.06, '#1b1530');
+        for (let k = 0; k < 7; k++) b.box(cx - (W - 1.2) / 2 + ((W - 1.2) * (k + 0.5)) / 7, y0 + 3.35, z + sg * 0.85, (W - 1.2) / 7 - 0.02, 0.1, 1.8, k % 2 ? '#ffffff' : aw, 0, sg * 0.32, 0);
+        b.box(cx, y0 + 4.2, z + sg * 0.05, W * 0.7, 0.9, 0.14, mix(aw, '#ffffff', 0.55));
+      } else {
+        const x = fixed + sg * 0.07;
+        w.box(x, y0 + 1.75, cz, 0.1, 2.3, D - 3, glass);
+        b.box(x - sg * 0.02, y0 + 1.75, cz, 0.06, 2.7, D - 2.6, '#1b1530');
+        for (let k = 0; k < 7; k++) b.box(x + sg * 0.85, y0 + 3.35, cz - (D - 1.2) / 2 + ((D - 1.2) * (k + 0.5)) / 7, 1.8, 0.1, (D - 1.2) / 7 - 0.02, k % 2 ? '#ffffff' : aw, 0, 0, -sg * 0.32);
+        b.box(x + sg * 0.05, y0 + 4.2, cz, 0.14, 0.9, D * 0.7, mix(aw, '#ffffff', 0.55));
+      }
+      if (h > 6.5) {
+        const [, , , from, to] = faces[face];
+        const len = to - from, n = Math.max(2, Math.floor(len / 3.4));
+        for (let k = 0; k < n; k++) {
+          const at = from + (len * (k + 0.5)) / n;
+          if (ax === 'x') framed(at, y0 + h - 1.9, fixed + sg * 0.04, 'x', 1.2, 1.3, sg);
+          else framed(fixed + sg * 0.04, y0 + h - 1.9, at, 'z', 1.2, 1.3, sg);
+        }
+      }
     } else if (bd.warehouse) {
       b.aabb(x0, y0, z0, x1, y0 + h, z1, color);
       for (let y = 1.2; y < h - 0.5; y += 1.2) b.aabb(x0 - 0.05, y0 + y, z0 - 0.05, x1 + 0.05, y0 + y + 0.12, z1 + 0.05, dark);
@@ -378,7 +463,7 @@ export class CityView {
   /** Rebuilds a plot only when what it shows has changed. biz = public business state or null. */
   setPlot(index, biz) {
     const plot = this.city.plots[index];
-    const sig = biz ? JSON.stringify([biz.type, biz.level, [...(biz.decor || [])].sort(), biz.cashier, biz.guard, biz.alarm, biz.ownerName, getLanguage()]) : `empty|${getLanguage()}`;
+    const sig = biz ? JSON.stringify([biz.type, biz.level, [...(biz.decor || [])].sort(), biz.cashier, biz.guard, biz.alarm, biz.ownerName, biz.floors, biz.courier, biz.courierOut, biz.branchOf, getLanguage()]) : `empty|${getLanguage()}`;
     const cur = this.plotGroups.get(index);
     if (cur && cur.sig === sig) { cur.biz = biz; return cur; }
     if (cur) this.disposeGroup(cur.group);
@@ -386,7 +471,8 @@ export class CityView {
     if (biz) {
       group = buildBusiness({
         type: biz.type, level: biz.level, decor: biz.decor, cashier: biz.cashier, guard: biz.guard, alarm: biz.alarm,
-        signLines: [t(`biz.${biz.type}`).toUpperCase(), t('city.owner', { n: biz.ownerName })],
+        floors: biz.floors || 1, courier: biz.courier, courierOut: biz.courierOut,
+        signLines: [t(`biz.${biz.type}`).toUpperCase(), t(biz.branchOf ? 'city.branch' : 'city.owner', { n: biz.ownerName })],
       });
     } else group = buildVacant(t('city.forRent'));
     group.position.set(plot.x, 0, plot.z);

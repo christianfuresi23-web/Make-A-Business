@@ -1,6 +1,7 @@
 // 2D city map used by the HUD minimap and the phone's Map app.
 import { HALF, CITY, plotToWorld, BIZ } from '../sim/citygen.js';
 import { BUSINESS_TYPES } from '../config.js';
+import { jobMarkers } from '../game/jobsclient.js';
 import { iconImage } from './icons.js';
 
 const PX = 2; // pixels per metre on the base map
@@ -135,10 +136,11 @@ export function buildMarkers(client, { policeNear = 0, players = true, labels = 
       out.push({ x: p.x, z: p.z, color: p.wanted ? '#ef476f' : '#ff9f1c', r: 5 });
     }
   }
+  out.push(...jobMarkers(client));
   // own business on top
   out.sort((a, b) => (a.top ? 1 : 0) - (b.top ? 1 : 0));
   return out;
 }
 
 /** Icons used on the maps, loaded early so they show on the first frame. */
-export const MAP_ICONS = [...Object.values(BUSINESS_TYPES).map((x) => x.icon), 'police', 'package'];
+export const MAP_ICONS = [...Object.values(BUSINESS_TYPES).map((x) => x.icon), 'police', 'package', 'courier', 'passenger', 'taxi', 'wrench', 'dealer'];

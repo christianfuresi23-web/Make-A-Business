@@ -73,8 +73,17 @@ describe('reviews', () => {
 describe('bills', () => {
   it('beauty pays cashier 500, products 150 and rent 300 every 5 days', () => {
     expect(billsDue(biz({ cashier: true }), 4)).toBe(null);
-    expect(billsDue(biz({ cashier: true }), 5)).toEqual({ rent: 300, products: 150, cashier: 500, total: 950 });
+    expect(billsDue(biz({ cashier: true }), 5)).toEqual({ rent: 300, products: 150, cashier: 500, courier: 0, floor: 0, branch: 0, total: 950 });
     expect(billsDue(biz(), 10).total).toBe(450);
+  });
+
+  it('a courier, a second floor and a branch add to the bills', () => {
+    const b = biz({ courier: true, floors: 2, branchId: 'B9' });
+    const bills = billsDue(b, 5);
+    expect(bills.courier).toBe(350);
+    expect(bills.floor).toBe(150);
+    expect(bills.branch).toBe(300 + 500); // rent + the clerk of the branch
+    expect(bills.total).toBe(300 + 150 + 350 + 150 + 800);
   });
   it('days until bills', () => {
     expect(daysUntilBills(1)).toBe(4);

@@ -29,9 +29,11 @@ I salvataggi restano sul tuo PC (cartella `%APPDATA%\Make A Business`).
 | **W A S D** | Muoversi |
 | **Mouse** | Guardarsi intorno (clic sulla finestra per catturare il mouse) |
 | **Shift** | Correre |
-| **Spazio** | Saltare |
-| **E** | Interagire (rispondere ai clienti, armadio e distributore; tieni premuto per rapinare, borseggiare, hackerare) |
-| **F** | Azione secondaria (versare l'incasso in banca, comprare da un altro giocatore) |
+| **Spazio** | Saltare (in auto: freno a mano) |
+| **E** | Interagire (rispondere ai clienti, armadio, distributore, mazze, salire e scendere dall'auto; tieni premuto per rapinare, borseggiare, hackerare, riparare, afferrare un amico stordito) |
+| **F** | Azione secondaria (versare l'incasso in banca, comprare da un altro giocatore; in auto: far salire e scendere i clienti del taxi, consegnare) |
+| **Clic sinistro** | Colpire con la mazza (in lobby) |
+| **T** | Chat |
 | **1 2 3** | Scegliere la risposta da dare al cliente |
 | **Tab** | Telefono |
 | **M** | Mappa della città |
@@ -64,7 +66,7 @@ Il salvataggio della partita multigiocatore resta a chi ospita.
 - **Clienti e recensioni:** i clienti scelgono il business in base alle recensioni. Il voto dipende da quanto sei gentile nel rispondere alle loro domande, dal prezzo, dalla qualità e dal locale. Le tue recensioni le vedi solo tu, nell'app del telefono.
 - **Uomo d'affari:** ogni cliente ha una probabilità di essere un uomo d'affari, che ti regala **10 gettoni d'oro** quando compra:
   12% a 5★ · 10% a 4.9★ · 8% a 4.8★ · 5% a 4.6★ · 2% a 4.4★ · 1% a 4.0★ · 0,1% sotto.
-- **Telefono:** banca, **Edificio** (migliora il locale con anteprima, in stile tycoon), staff (cassiere, guardia giurata da $300 al giorno), recensioni, prezzi, mappa, lavoretti extra, zaino e città.
+- **Telefono:** banca, **Edificio** (migliora il locale con anteprima, in stile tycoon, anche col secondo piano), staff (cassiere, fattorino, guardia giurata da $300 al giorno), recensioni, prezzi, mappa, lavoretti extra, zaino, città, **Garage**, **Ordini** e **Immobili**.
 - **Spese:** ogni 5 giorni paghi affitto, prodotti e cassiere (per esempio il centro estetico: affitto $300, prodotti $150, cassiere $500).
 - **Tra giocatori:** potete comprare l'uno dall'altro (ottenendo un bonus), ma non potete lasciarvi recensioni. Se due giocatori hanno lo stesso business diventano **rivali** e si dividono i clienti.
 - **Bancarotta o quota mancata:** l'autista del furgone ti porta nel bosco… Poi puoi diventare un nuovo business man o lasciare la lobby.
@@ -85,12 +87,23 @@ Il salvataggio della partita multigiocatore resta a chi ospita.
 | Centro estetico | |
 | Palestra | |
 | Call center truffa | Illegale: rischia i controlli della polizia |
+| Meccanico | Ripara le auto in officina, quelle in panne in città (tieni premuto E) e vende il tagliando agli altri giocatori |
+| Tassista | In ufficio si prendono le prenotazioni, al telefono arrivano le chiamate: vai a prendere il cliente col taxi e portalo a destinazione |
+| Spacciatore | Guadagna 5 volte un lavoro normale vendendo ai clienti in città, ma parte ogni giorno con 2 stelle di polizia. Se lo arrestano è game over |
+
+### Auto, consegne, filiale e secondo piano
+
+- **Auto:** si compra dall'app **Garage** del telefono ($1.800) ed è parcheggiata accanto al negozio ogni mattina. Gli urti la rovinano: il carro attrezzi la ripara ovunque ($250), un meccanico costa meno.
+- **Consegne a domicilio:** durante il giorno arrivano ordini (app **Ordini**). Prendili alla cassa (E) e portali all'indirizzo sulla mappa. Il **fattorino** (app Staff) fa da solo le consegne legali; i lavoretti extra li consegni tu.
+- **Filiale:** dall'app **Immobili** firmi un contratto per un secondo edificio libero ($4.000). Ha la sua fila di clienti e un commesso, ma ogni 5 giorni paghi affitto e stipendio in più.
+- **Secondo piano:** dall'app Edificio (serve il livello 2): +1 posto in fila, più clienti, un locale più bello e +$150 di spese ogni 5 giorni. Ci sali dalla scala esterna.
 
 ### Lavoretti illegali e polizia
 
 Tutti possono fare i **lavoretti illegali** (facoltativi). I soldi rubati arrivano subito nel portafoglio, ma se qualcuno ti vede
 diventi **ricercato** e una pattuglia arriva in pochi secondi: scappa e nasconditi finché non ti perdono di vista.
-Se ti prendono, la polizia **sequestra i soldi rubati**, paghi una **multa** e il tuo business resta **chiuso** per qualche giorno.
+Da **2 stelle** la polizia ti insegue anche in auto, da **3 stelle** usa il **taser** quando è vicina.
+Se ti prendono, la polizia **sequestra i soldi rubati**, paghi una **multa**, finisci **in cella** fino alla fine della pena e il tuo business resta **chiuso**.
 Solo allora i clienti scoprono che il titolare è un criminale e arriva la recensione negativa.
 Per difenderti dai ladri puoi comprare un **allarme** o assumere una **guardia giurata**.
 

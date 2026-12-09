@@ -6,6 +6,7 @@ import { formatMoney, formatClock } from '../util.js';
 import { BUSINESS_TYPES } from '../config.js';
 import * as E from '../sim/economy.js';
 import { buildMarkers } from './maprender.js';
+import { jobChip } from '../game/jobsclient.js';
 
 const TOAST_ICON = { good: 'check', bad: 'warning', gold: 'coin', info: 'bell' };
 
@@ -107,6 +108,9 @@ export class Hud {
     if (me?.loot > 0 && me?.wanted > 0) parts.push(['.loot', 'loot', t('hud.loot', { v: formatMoney(me.loot) })]);
     if (me?.hasPackage) parts.push(['.pkg', 'package', t('hud.package')]);
     if (me?.debt > 0) parts.push(['.debt', 'warning', t('hud.debt', { v: formatMoney(me.debt) })]);
+    const job = c.myScene === 'city' ? jobChip(c) : null;
+    if (job) parts.push(['.job', job[0], job[1]]);
+    if ((me?.stun || 0) > 0) parts.push(['.loot', 'taser', t('hud.stunned')]);
     const ek = JSON.stringify(parts);
     if (ek !== this.extraKey) { this.extraKey = ek; clear(this.extra).append(...parts.map(([k, ic, s]) => h(`div.chip${k}`, icon(ic), s))); }
     // wanted
@@ -138,6 +142,7 @@ export class Hud {
         h('span', h('kbd', 'Tab'), ' ', t('controls.phone')),
         c.myScene === 'city' ? h('span', h('kbd', 'M'), ' ', t('controls.map')) : null,
         h('span', h('kbd', 'V'), ' ', t('controls.camera')),
+        h('span', h('kbd', 'T'), ' ', t('hud.chatHint').replace(/^T:\s*/, '')),
         h('span', h('kbd', 'Esc'), ' ', t('controls.pause')));
     }
     // minimap at ~15 fps

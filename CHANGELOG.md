@@ -1,5 +1,20 @@
 # Novità
 
+## v0.3.0
+
+- Auto: compra un'auto dal telefono (app Garage, 9 colori), ogni mattina è parcheggiata accanto al negozio. E per salire e scendere, WASD per guidare, Spazio freno a mano, Shift turbo. Con gli urti si danneggia; si ripara col carro attrezzi o da un meccanico
+- Polizia: da 2 stelle ti inseguono in auto (con sirene e lampeggianti), da 3 stelle usano il taser da vicino (stordimento di 2 secondi)
+- Arresto: ti portano in centrale e finisci in cella fino alla fine della pena. In cella puoi solo aspettare e chattare; se siete tutti dentro il tempo scorre veloce
+- Lobby: specchio vero con il riflesso, mazze di gomma per stordire gli amici per 2 secondi (clic sinistro) e, tenendo premuto E, li puoi afferrare e portare in giro
+- Chat tra tutti i giocatori della partita (tasto T)
+- Consegne a domicilio per i negozi: prendi l'ordine alla cassa e portalo all'indirizzo sulla mappa (in auto si fa prima). Il fattorino fa da solo le consegne legali; i lavoretti extra li consegni sempre tu
+- Filiale: con un contratto (app Immobili) compri un secondo edificio, anche lontano. Più clienti, ma anche più spese
+- Secondo piano: nuova miglioria dell'edificio, con scala esterna e una stanza al piano di sopra
+- Nuovi lavori: spacciatore (guadagna 5 volte un lavoro normale, ma parte ogni giorno con 2 stelle e se lo arrestano è game over), tassista (prenotazioni in ufficio e chiamate dal telefono, poi guidi i clienti a destinazione), meccanico (ripara auto in officina, quelle in panne in città e quelle degli altri giocatori)
+- Personaggi più tondi e auto lucide e affusolate
+- Palazzi, case e negozi della città più curati: vetrate, cornici, imposte, portici, balconi, tettoie
+- Home senza icone
+
 ## v0.2.0
 
 - Borseggi: i soldi rubati arrivano subito nel portafoglio (restano «a rischio» finché la polizia ti cerca)

@@ -33,7 +33,7 @@ export class CustomerDialog {
     clear(this.el).append(
       h('div.bubble',
         h('div.who', icon(front.boss ? 'businessman' : 'customer'), ' ', front.boss ? t('dialog.businessman') : t('dialog.customer')),
-        tPool('q.generic', front.q),
+        tPool(front.qp || 'q.generic', front.q),
         h('div.patience', this.bar)),
       h('div', { style: { color: '#fff', fontWeight: 900, textShadow: '0 2px 0 #1b1530', marginBottom: '6px' } }, t('dialog.pick')),
       h('div.answers', this.opts.map(([tone, text], i) => h('button.answer', { on: { click: () => this.pick(i) } }, h('kbd', String(i + 1)), text))),

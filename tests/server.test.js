@@ -7,6 +7,9 @@ import { plotToWorld, BIZ } from '../src/sim/citygen.js';
 function setup({ bots = 2, dayLength = 40 } = {}) {
   let saved = null;
   const srv = new GameServer({ seed: 7, dayLength, onSave: (s) => { saved = s; } });
+  // these tests are about shops: a dealer (wanted from the start) or a taxi would change the flow
+  const assign = srv.assignBusiness.bind(srv);
+  srv.assignBusiness = (p) => { const b = assign(p); if (b && ['dealer', 'taxi'].includes(b.type)) b.type = 'farmer'; return b; };
   const inbox = [];
   srv.connect('local', (m) => inbox.push(m), { host: true });
   srv.receive('local', { t: 'hello', v: NET_VERSION, profile: { id: 'prof-host', name: 'Host' } });

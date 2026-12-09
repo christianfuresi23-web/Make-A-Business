@@ -1,7 +1,7 @@
 // Game data and balance. Every number that shapes the economy lives here so it can be tuned in one place.
 
-export const GAME_VERSION = '0.2.0';
-export const NET_VERSION = 2;
+export const GAME_VERSION = '0.3.0';
+export const NET_VERSION = 3;
 export const MAX_PLAYERS = 10;
 export const MAX_SLOTS = 3;
 export const DEFAULT_BOTS = 3;
@@ -44,10 +44,26 @@ export const BUSINESS_TYPES = {
   beauty:    { icon: 'beauty', color: '#ff6fb5', price: 40,  demand: 11, rent: 300, products: 150, cashier: 500, kind: 'shop', buff: 'charm' },
   gym:       { icon: 'gym', color: '#ffbe0b', price: 35,  demand: 13, rent: 350, products: 120, cashier: 450, kind: 'shop', buff: 'fitness' },
   scam:      { icon: 'scam', color: '#9e9e9e', price: 70,  demand: 9,  rent: 250, products: 80,  cashier: 400, kind: 'shop', illegal: true, buff: 'contacts' },
+  // v0.3
+  mechanic:  { icon: 'mechanic', color: '#f77f00', price: 65,  demand: 8,  rent: 350, products: 200, cashier: 450, kind: 'shop', buff: 'tuneup' },
+  taxi:      { icon: 'taxi', color: '#ffcc00', price: 0,   demand: 9,  rent: 250, products: 200, cashier: 400, kind: 'taxi', buff: 'ride' },
+  dealer:    { icon: 'dealer', color: '#3d405b', price: 0,   demand: 0,  rent: 300, products: 250, cashier: 0,   kind: 'dealer', illegal: true, buff: null },
 };
 export const BUSINESS_IDS = Object.keys(BUSINESS_TYPES);
-// Bots never get businesses that only work through crimes.
-export const BOT_BUSINESS_IDS = BUSINESS_IDS.filter((id) => !['hacking', 'thief'].includes(id));
+// Bots never get businesses that only work through crimes or driving.
+export const BOT_BUSINESS_IDS = BUSINESS_IDS.filter((id) => !['hacking', 'thief', 'dealer', 'taxi'].includes(id));
+
+// Home deliveries for shops: the owner takes the order at the till and drives/walks it to a house; a courier does it alone.
+export const DELIVERY = { every: [70, 110], max: 2, time: 150, mult: 1.7, fee: 15, courierCost: 350, courierDelay: 4, courierSpeed: 7, courierCut: 0.85 };
+// Taxi: bookings at the office counter and calls from the phone; the fare depends on the distance.
+export const TAXI = { every: [45, 75], max: 3, wait: 150, base: 22, perMeter: 0.24, minTrip: 110, maxTrip: 320, pickRange: 6, dropRange: 9 };
+// Mechanic: broken-down cars in town (hold E to fix them).
+export const MECH = { every: [65, 95], fixTime: 4, reward: [110, 170], until: 170, ownFix: 3 };
+// Drug dealer: buyers wait around town; 5x a normal job, 2 police stars at the start of every day.
+export const DEAL = { every: [16, 28], max: 2, time: 2, reward: [190, 290], startStars: 2, startDelay: 6, notice: 0.3, until: 120 };
+// A second location bought with a contract; and the second floor upgrade.
+export const BRANCH = { price: 4000 };
+export const FLOOR2 = { cost: 3000, bills: 150, minLevel: 2, demand: 0.12, venue: 0.3 };
 
 // Building levels: venue score (1..5) and other effects. cost = price to reach that level.
 export const LEVELS = [
@@ -96,6 +112,8 @@ export const PLAYER_BUFFS = {
   charm:       { icon: 'charm', days: 1 },
   fitness:     { icon: 'fitness', days: 3 },
   contacts:    { icon: 'contacts', days: 1 },
+  tuneup:      { icon: 'wrench', days: 1 },
+  ride:        { icon: 'taxi', days: 1 },
 };
 
 // Items in pedestrians' pockets (thieves can steal them).
@@ -147,6 +165,7 @@ export const POLICE = {
   patrolSpeed: 1.7,
   chaseSpeed: 6.0,          // + chasePerStar for each star: faster than jogging, slower than sprinting
   chasePerStar: 0.35,
+  carSpeed: 14,             // from 2 stars, officers far away come by car (faster when you drive too)
   arrestRange: 1.5,
   arrestTime: 0.9,
   sightRange: 36,
@@ -159,6 +178,15 @@ export const POLICE = {
 };
 
 export const MOVE = { walk: 4.4, run: 7.8, jump: 6.6, gravity: 18 };
+
+// Cars: bought from the phone, parked next to your shop every morning.
+export const CAR = {
+  price: 1800, repairCost: 250, maxSpeed: 19, reverse: 6, accel: 9.5, brake: 26, steer: 2.4,
+  colors: ['#ff6a00', '#7b2ff7', '#00b4a6', '#e63946', '#ffd000', '#2f6bff', '#ff3d9a', '#1b1b22', '#f1f1f1'],
+  parkLocal: [9.1, 4.6], // plot-local parking spot beside the shop
+};
+// Stun (bats in the lobby, police tasers) and grabbing a stunned person.
+export const STUN = { seconds: 2, batRange: 2.1, batCooldown: 0.8, grabRange: 2.3, grabMax: 5, taserRange: 9, taserCooldown: 3.5 };
 
 // Cosmetics. cost > 0 means it must be unlocked with gold tokens.
 export const COSMETICS = {

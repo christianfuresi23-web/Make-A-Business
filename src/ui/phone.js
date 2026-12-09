@@ -4,7 +4,8 @@ import { h, clear } from './dom.js';
 import { icon, starIcons } from './icons.js';
 import { t, tPool } from '../i18n.js';
 import { formatMoney, formatClock } from '../util.js';
-import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES } from '../config.js';
+import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2 } from '../config.js';
+import { makeCar } from '../render/props.js';
 import * as E from '../sim/economy.js';
 import { PreviewStage } from '../render/preview.js';
 import { buildBusiness } from '../render/buildings.js';
@@ -21,6 +22,9 @@ const APPS = [
   { id: 'jobs', icon: 'jobs', color: '#d9d4e8' },
   { id: 'bag', icon: 'bag', color: '#f3dcc4' },
   { id: 'city', icon: 'city', color: '#e3dbff' },
+  { id: 'garage', icon: 'car', color: '#ffd6cc' },
+  { id: 'orders', icon: 'courier', color: '#cdeffd' },
+  { id: 'realestate', icon: 'branch', color: '#e2f0cb' },
 ];
 
 export class Phone {
@@ -82,14 +86,17 @@ export class Phone {
     const k = {
       null: [st.day],
       bank: [me.money, me.biz?.register, me.today, b.cashier, b.guard, st.day],
-      building: [b.level, b.decor, me.money, this.sel],
-      staff: [b.cashier, b.guard, b.alarm, b.type],
+      building: [b.level, b.decor, me.money, this.sel, b.floors],
+      staff: [b.cashier, b.guard, b.alarm, b.type, b.courier],
       reviews: [me.biz?.nReviews, me.biz?.rating, me.biz?.reviews?.length],
       prices: [b.priceMult, b.type],
       map: [],
       jobs: [me.contract, me.offers, me.channel?.kind],
       bag: [c.app.profile.items, me.buffs, me.shoesDay, me.maskDay, me.lawyerShield, c.phase],
       city: [(st.biz || []).map((x) => [x.id, x.level, x.pausedUntil, x.ownerOnline, x.price, x.ownerName])],
+      garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type],
+      orders: [me.orders, me.rides, me.breakdown, me.deals, me.order, b.type],
+      realestate: [me.branch, me.money, (st.biz || []).map((x) => x.plot), this.rePlot, b.type],
     }[this.app];
     return `${this.app}|${JSON.stringify(k)}`;
   }
@@ -132,6 +139,9 @@ export class Phone {
         h('div.line', h('span', t('bank.rent')), h('span', formatMoney(up.rent))),
         h('div.line', h('span', t('bank.products')), h('span', formatMoney(up.products))),
         b.cashier ? h('div.line', h('span', t('bank.cashier')), h('span', formatMoney(up.cashier))) : null,
+        up.courier ? h('div.line', h('span', t('bank.courier')), h('span', formatMoney(up.courier))) : null,
+        up.floor ? h('div.line', h('span', t('bank.floor')), h('span', formatMoney(up.floor))) : null,
+        up.branch ? h('div.line', h('span', t('bank.branch')), h('span', formatMoney(up.branch))) : null,
         h('div.line.total', h('span', t('bank.total')), h('span', formatMoney(up.total))),
         b.guard ? h('div.line', h('span', t('bank.guard')), h('span', formatMoney(GUARD_COST_PER_DAY))) : null,
         h('div', { style: { fontSize: '12px', fontWeight: 800, color: '#c1121f', marginTop: '6px' } }, t('bank.warning'))));
@@ -148,6 +158,10 @@ export class Phone {
     const next = E.nextLevelCost(b.level);
     const opts = [];
     if (next != null) opts.push({ id: 'level', icon: 'levelup', name: t('building.levelUp', { n: b.level + 1 }), desc: '', cost: next });
+    if (BUSINESS_TYPES[b.type].kind !== 'dealer') {
+      const req = b.level < FLOOR2.minLevel ? ` · ${t('building.floor2.req')}` : '';
+      opts.push({ id: 'floor2', icon: 'stairs', name: t('building.floor2'), desc: t('building.floor2.d', { c: formatMoney(FLOOR2.bills) }) + req, cost: FLOOR2.cost, owned: (b.floors || 1) >= 2, locked: !!req });
+    }
     for (const d of DECOR) opts.push({ id: d.id, icon: d.icon, name: t(`decor.${d.id}`), desc: t(`decor.${d.id}.d`), cost: d.cost, owned: b.decor.includes(d.id) });
     if (!this.sel) this.sel = opts.find((o) => !o.owned)?.id || null;
     const sel = opts.find((o) => o.id === this.sel);
@@ -155,8 +169,8 @@ export class Phone {
     const canvas = h('canvas');
     const lbl = h('div.lbl', sel && !sel.owned ? t('building.after') : t('building.current'));
     body.append(h('div', { style: { fontWeight: 900 } }, `${t('building.level', { n: b.level })} / ${LEVELS.length}`), h('div.preview-box', canvas, lbl));
-    const state = { type: b.type, level: b.level, decor: [...b.decor], cashier: b.cashier, guard: b.guard, alarm: b.alarm, signLines: [t(`biz.${b.type}`).toUpperCase(), t('city.owner', { n: b.ownerName })] };
-    if (sel && !sel.owned) { if (sel.id === 'level') state.level++; else state.decor.push(sel.id); }
+    const state = { type: b.type, level: b.level, decor: [...b.decor], cashier: b.cashier, guard: b.guard, alarm: b.alarm, floors: b.floors || 1, courier: b.courier, signLines: [t(`biz.${b.type}`).toUpperCase(), t('city.owner', { n: b.ownerName })] };
+    if (sel && !sel.owned) { if (sel.id === 'level') state.level++; else if (sel.id === 'floor2') state.floors = 2; else state.decor.push(sel.id); }
     this.disposePreview();
     const stage = new PreviewStage(canvas, { distance: 30, height: 15, target: new THREE.Vector3(0, 2, -1.5) });
     const group = buildBusiness(state);
@@ -171,8 +185,8 @@ export class Phone {
     }
     if (sel && !sel.owned) {
       body.append(h('button.btn.green', {
-        disabled: (me?.money || 0) < sel.cost,
-        on: { click: () => { c.action(sel.id === 'level' ? 'level' : 'decor', sel.id === 'level' ? {} : { id: sel.id }); this.sel = null; setTimeout(() => this.refresh(), 250); } },
+        disabled: (me?.money || 0) < sel.cost || !!sel.locked,
+        on: { click: () => { c.action(sel.id === 'level' ? 'level' : sel.id === 'floor2' ? 'floor2' : 'decor', sel.id === 'level' || sel.id === 'floor2' ? {} : { id: sel.id }); this.sel = null; setTimeout(() => this.refresh(), 250); } },
       }, t('building.buy', { c: formatMoney(sel.cost) })));
     }
   }
@@ -189,6 +203,13 @@ export class Phone {
           ? h('button.btn.small.red', { on: { click: () => c.action('fire', { role: 'cashier' }) } }, t('staff.fire'))
           : h('button.btn.small.green', { on: { click: () => c.action('hire', { role: 'cashier' }) } }, t('staff.hire')))));
     }
+    if (T.kind === 'shop' && b.type !== 'mechanic') {
+      body.append(h('div.card',
+        h('div.row', h('div.bigico', icon('courier')), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.courier')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.courier.d', { c: formatMoney(DELIVERY.courierCost) })))),
+        h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, T.illegal ? h('span', { style: { fontWeight: 800 } }, t('toast.courierIllegal')) : b.courier
+          ? h('button.btn.small.red', { on: { click: () => c.action('fire', { role: 'courier' }) } }, t('staff.fire'))
+          : h('button.btn.small.green', { on: { click: () => c.action('hire', { role: 'courier' }) } }, t('staff.hire')))));
+    }
     body.append(h('div.card',
       h('div.row', h('div.bigico', icon('guard')), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.guard')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.guard.d')))),
       h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, T.kind !== 'shop' ? null : b.guard
@@ -199,6 +220,96 @@ export class Phone {
       h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, b.alarm
         ? h('span', { style: { fontWeight: 900 } }, icon('check'), ' ', t('staff.installed'))
         : h('button.btn.small.green', { on: { click: () => c.action('alarm') } }, `${t('staff.install')} ${formatMoney(ALARM_COST)}`))));
+  }
+
+  app_garage(body) {
+    const c = this.c, me = c.mine || {}, b = c.myBiz();
+    const car = me.car;
+    const owned = !!me.carOwned || !!car;
+    const color = car?.kind === 'taxi' ? '#ffcc00' : owned ? me.carColor || CAR.colors[0] : this.carColor || CAR.colors[0];
+    const canvas = h('canvas');
+    body.append(h('div.preview-box', canvas, h('div.lbl', car?.kind === 'taxi' ? t('garage.yourTaxi') : owned ? t('garage.yourCar') : t('garage.buyTitle'))));
+    this.disposePreview();
+    const stage = new PreviewStage(canvas, { distance: 7.5, height: 2.8, target: new THREE.Vector3(0, 0.6, 0) });
+    const mesh = makeCar(color, { iridescent: false, taxi: car?.kind === 'taxi' });
+    stage.setObject(mesh);
+    stage.start((dt) => { mesh.rotation.y += dt * 0.5; });
+    this.preview = { stage };
+    const small = (txt) => h('div', { style: { fontSize: '12px', fontWeight: 700 } }, txt);
+    if (!owned) {
+      body.append(h('div.card', small(t('garage.buyDesc'))));
+      body.append(h('div', { style: { fontWeight: 900 } }, t('garage.color')));
+      body.append(h('div.swatches', CAR.colors.map((col) => h(`button.swatch${col === color ? '.on' : ''}`, { style: { background: col }, on: { click: () => { this.carColor = col; this.render(); } } }))));
+      body.append(h('button.btn.green', { disabled: (me.money || 0) < CAR.price, on: { click: () => { c.action('buyCar', { color }); setTimeout(() => this.refresh(), 300); } } }, t('garage.buy', { c: formatMoney(CAR.price) })));
+      if (!b) body.append(h('div.card', small(t('garage.noBiz'))));
+    } else {
+      const hp = car ? car.hp : 100;
+      const bar = h('div'); bar.style.width = `${hp}%`;
+      body.append(h('div.card', h('div', { style: { fontWeight: 900 } }, icon('wrench'), ' ', t('garage.condition', { v: hp })), h('div.qbar', bar)));
+      if (hp < 100) {
+        body.append(h('button.btn.green', { disabled: (me.money || 0) < CAR.repairCost, on: { click: () => c.action('repairCar') } }, t('garage.tow', { c: formatMoney(CAR.repairCost) })), small(t('garage.mechanicHint')));
+      } else body.append(h('div.card', small(car?.kind === 'taxi' ? t('garage.taxi') : t('garage.parked'))));
+    }
+    body.append(h('div.card', small(t('garage.controls'))));
+  }
+
+  app_orders(body) {
+    const c = this.c, me = c.mine || {}, b = c.myBiz();
+    if (!b) { body.append(h('div.card', t('building.noBiz'))); return; }
+    const T = BUSINESS_TYPES[b.type];
+    const small = (txt) => h('div', { style: { fontSize: '12px', fontWeight: 700 } }, txt);
+    const row = (ic, title, sub) => h('div.card', h('div.row', h('div.bigico', icon(ic)), h('div.grow', h('div', { style: { fontWeight: 900 } }, title), sub ? small(sub) : null)));
+    let n = 0;
+    if (b.type === 'taxi') {
+      body.append(h('div.card', h('div', { style: { fontWeight: 900 } }, t('orders.taxiTitle')), small(t('orders.taxiHelp'))));
+      for (const r of me.rides || []) { n++; body.append(row('passenger', t('orders.ride', { n: r.name, v: formatMoney(r.fare) }), r.state === 'aboard' ? t('orders.rideOnboard') : `${t('orders.rideWaiting')} · ${t('orders.left', { s: r.left })}`)); }
+    } else if (b.type === 'mechanic') {
+      body.append(h('div.card', h('div', { style: { fontWeight: 900 } }, t('orders.mechTitle')), small(t('orders.mechHelp'))));
+      if (me.breakdown) { n++; body.append(row('wrench', t('orders.breakdown', { v: formatMoney(me.breakdown.reward) }), t('orders.left', { s: me.breakdown.left }))); }
+    } else if (b.type === 'dealer') {
+      body.append(h('div.card', h('div', { style: { fontWeight: 900 } }, t('orders.dealTitle')), small(t('orders.dealHelp'))));
+      for (const d of me.deals || []) { n++; body.append(row('dealer', t('orders.buyer', { v: formatMoney(d.reward) }), t('orders.left', { s: d.left }))); }
+    } else if (T.kind === 'shop') {
+      body.append(h('div.card', h('div', { style: { fontWeight: 900 } }, t('orders.deliveryTitle')), small(t('orders.deliveryHelp'))));
+      for (const o of me.orders || []) {
+        n++;
+        const st = o.state === 'carry' ? t('orders.carrying') : o.state === 'out' ? t('orders.courier') : t('orders.waiting');
+        body.append(row('courier', t('orders.order', { n: o.n, v: formatMoney(o.value) }), o.state === 'out' ? st : `${st} · ${t('orders.left', { s: o.left })}`));
+      }
+    }
+    if (!n) body.append(h('div.card', small(t('orders.none'))));
+  }
+
+  app_realestate(body) {
+    const c = this.c, me = c.mine || {}, b = c.myBiz(), st = c.state;
+    const small = (txt) => h('div', { style: { fontSize: '12px', fontWeight: 700 } }, txt);
+    body.append(h('div.card', small(t('re.intro'))));
+    if (!b || BUSINESS_TYPES[b.type].kind !== 'shop' || !c.city) { body.append(h('div.card', small(t('re.onlyShops')))); return; }
+    const T = BUSINESS_TYPES[b.type];
+    const home = c.city.plots[b.plot];
+    if (me.branch) {
+      const p = c.city.plots[me.branch.plot];
+      body.append(h('div.card.hl', h('div', { style: { fontWeight: 900 } }, icon('branch'), ' ', t('re.owned')),
+        small(t('re.free', { m: Math.round(Math.hypot(p.x - home.x, p.z - home.z)) }).replace(/^[^·]*·\s*/, '')),
+        h('div.line', h('span', t('bank.register')), h('span', formatMoney(me.branch.register))),
+        h('div.line', h('span', t('bank.branch')), h('span', formatMoney(T.rent + T.cashier)))));
+      body.append(h('button.btn.red', { on: { click: () => c.action('closeBranch') } }, t('re.sell')));
+      return;
+    }
+    const used = new Set(st.biz.map((x) => x.plot));
+    const free = c.city.plots.filter((p) => !used.has(p.index)).map((p) => ({ p, d: Math.round(Math.hypot(p.x - home.x, p.z - home.z)) })).sort((a, z) => a.d - z.d);
+    if (!free.length) { body.append(h('div.card', small(t('re.none')))); return; }
+    if (this.rePlot == null || used.has(this.rePlot)) this.rePlot = free[0].p.index;
+    body.append(h('div', { style: { fontWeight: 900 } }, t('re.choose')));
+    for (const f of free.slice(0, 6)) {
+      body.append(h(`div.upg${f.p.index === this.rePlot ? '.sel' : ''}`, { on: { click: () => { this.rePlot = f.p.index; this.render(); } } },
+        h('div.uico', icon('building')), h('div', h('div.nm', t('re.free', { m: f.d })))));
+    }
+    body.append(h('div.card.contract',
+      h('div', { style: { fontWeight: 900, letterSpacing: '1px' } }, icon('contract'), ' ', t('re.contract')),
+      small(`1. ${t('re.term1', { c: formatMoney(BRANCH.price) })}`), small(`2. ${t('re.term2', { c: formatMoney(T.rent + T.cashier) })}`),
+      small(`3. ${t('re.term3')}`), small(`4. ${t('re.term4')}`)));
+    body.append(h('button.btn.green', { disabled: (me.money || 0) < BRANCH.price, on: { click: () => { c.action('buyBranch', { plot: this.rePlot }); setTimeout(() => this.refresh(), 300); } } }, t('re.sign', { c: formatMoney(BRANCH.price) })));
   }
 
   app_reviews(body) {

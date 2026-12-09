@@ -45,6 +45,52 @@ function rotatedAabb(plot, x0, z0, x1, z1, h) {
   return { x0: Math.min(a[0], b[0]), z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), z1: Math.max(a[1], b[1]), h };
 }
 
+/**
+ * Second floor (plot-local): a room on top of the shop, reached by outside stairs on the left side
+ * that climb from the front towards the back, then a landing and a door in the left wall.
+ */
+export const UPPER = {
+  y: BIZ.wallH + 0.35, h: 3.4,
+  stairX0: -8.6, stairX1: -7.25, stairFront: 2.6, stairBack: -5.9, steps: 15,
+  landZ0: -8.3, door: [-7.75, -6.25],
+};
+
+/** Colliders of the second floor: steps and landing you can stand on, the floor slab, walls with a door. */
+export function upperColliders(plot) {
+  const U = UPPER, { x0, x1, z0, z1 } = BIZ;
+  const out = [];
+  const box = (ax, az, bx, bz, h, extra = {}) => Object.assign(rotatedAabb(plot, ax, az, bx, bz, h), extra);
+  const stepD = (U.stairFront - U.stairBack) / U.steps;
+  for (let i = 0; i < U.steps; i++) {
+    const top = (U.y * (i + 1)) / U.steps;
+    out.push(box(U.stairX0, U.stairFront - (i + 1) * stepD, U.stairX1, U.stairFront - i * stepD, top, { walk: true }));
+  }
+  out.push(box(U.stairX0, U.landZ0, x0 + 0.2, U.stairBack, U.y, { walk: true, y0: U.y - 0.3 }));
+  // railings on the outer side of the stairs and around the landing
+  out.push(box(U.stairX0 - 0.12, U.landZ0, U.stairX0, U.stairFront - stepD * 3, U.y + 1.1, { y0: 1.0 }));
+  out.push(box(U.stairX0, U.landZ0 - 0.12, x0, U.landZ0, U.y + 1.1, { y0: U.y }));
+  // the floor of the room upstairs (the roof of the shop)
+  out.push(box(x0, z0, x1, z1, U.y, { y0: BIZ.wallH - 0.1, walk: true }));
+  const t = 0.2, top = U.y + U.h, y0 = U.y;
+  out.push(box(x0, z0 - t, x1, z0 + t, top, { y0 }));
+  out.push(box(x1 - t, z0, x1 + t, z1 + t, top, { y0 }));
+  out.push(box(x0, z1 - t, x1, z1 + t, top, { y0 }));
+  out.push(box(x0 - t, z0, x0 + t, U.door[0], top, { y0 }));
+  out.push(box(x0 - t, U.door[1], x0 + t, z1 + t, top, { y0 }));
+  out.push(box(x0 - t, U.door[0], x0 + t, U.door[1], top, { y0: y0 + 2.4 }));
+  // furniture upstairs: desk, sofa, shelf
+  out.push(box(2.2, -7.4, 5.6, -6.2, y0 + 0.85, { y0 }));
+  out.push(box(-5.6, 0.4, -2.2, 1.6, y0 + 0.7, { y0 }));
+  out.push(box(6.2, -3.6, 6.8, 0.2, y0 + 2.2, { y0 }));
+  return out;
+}
+
+/** Camera only: the ceiling of the room upstairs. */
+export function upperCeiling(plot) {
+  const U = UPPER;
+  return Object.assign(rotatedAabb(plot, BIZ.x0, BIZ.z0, BIZ.x1, BIZ.z1, U.y + U.h + 4), { y0: U.y + U.h - 0.45 });
+}
+
 export function businessColliders(plot) {
   const { x0, x1, z0, z1, doorHalf, counter, wallH } = BIZ;
   const t = 0.2;

@@ -279,6 +279,27 @@ const RAW = {
   sandwich: `<path d="M3 11.6c0-3.6 4-6.8 9-6.8s9 3.2 9 6.8z" fill="${TAN}"/><path d="M2.6 13.2c3 1.2 4.2-1 6.4 0 2.2 1 3.8-1 6 0s3.4-.6 6.4 0" stroke="#52b788" stroke-width="2.2"/>
     <rect x="3" y="15" width="18" height="4.2" rx="2" fill="${TAN}"/>`,
   keys: `<circle cx="8.4" cy="8.4" r="4.4" fill="${Y}"/><circle cx="8.4" cy="8.4" r="1.5" fill="${W}" stroke-width="1.1"/><path d="M11.6 11.6 20 20M17 17l2-2M14.8 14.8l1.6-1.6" stroke-width="2"/>`,
+  // ---- v0.3: cars, lobby fun, new jobs
+  car: `<path d="M2.6 15.6v-2.2c0-1 .6-1.8 1.6-2.1l3-1 2.4-2.8c.5-.6 1.2-.9 2-.9h3.6c.8 0 1.5.4 2 1l2.2 2.8 1.6.4c1 .3 1.6 1.1 1.6 2.1v2.7z" fill="${R}"/>
+    <path d="M9.4 10.4l1.6-1.9h3.4l1.5 1.9z" fill="${LB}" stroke-width="1.1"/><circle cx="7" cy="16" r="2.3" fill="${D}"/><circle cx="17.2" cy="16" r="2.3" fill="${D}"/>
+    <circle cx="7" cy="16" r=".8" fill="${GR}" stroke="none"/><circle cx="17.2" cy="16" r=".8" fill="${GR}" stroke="none"/>`,
+  taxi: car(Y, `<rect x="9.2" y="3" width="5.6" height="2.8" rx=".8" fill="${Y}" stroke-width="1.2"/><path d="M5.4 14.2h13.2" stroke="${INK}" stroke-width="1" stroke-dasharray="1.4 1.4"/>`),
+  hand: `<path d="M7.6 12.4V5.6a1.4 1.4 0 0 1 2.8 0v5.2M10.4 10.6V4.2a1.4 1.4 0 0 1 2.8 0v6.4M13.2 10.6V5a1.4 1.4 0 0 1 2.8 0v6.6M16 11.4V8a1.4 1.4 0 0 1 2.8 0v6c0 4-2.6 7.2-6.6 7.2-2.6 0-4.4-1.2-5.8-3.4l-2.6-4.2a1.4 1.4 0 0 1 2.3-1.6l1.3 1.6z" fill="${SK}"/>`,
+  bat: `<path d="M19.6 3.2c1 .9 1 2.4.1 3.4L9.4 16.4l-1.8-1.8L17.2 3.3c.8-.9 1.6-.9 2.4-.1z" fill="${P}"/><path d="M8.6 15.4 4 20a1.4 1.4 0 0 1-2-2l4.6-4.6z" fill="${D}"/><path d="M14.4 7.2l2.4 2.4" stroke="${W}" stroke-width="1.2"/>`,
+  wrench: `<path d="M14.6 3.4a5 5 0 0 0-4.6 6.8l-6.4 6.4a2.2 2.2 0 0 0 3.2 3.2l6.4-6.4a5 5 0 0 0 6.8-4.6l-3 3-2.6-.6-.6-2.6z" fill="${GR}"/><circle cx="5.4" cy="18.6" r=".9" fill="${INK}" stroke="none"/>`,
+  mechanic: `<path d="${GEAR}" fill="${O}" transform="translate(-3 -3) scale(.75)"/><circle cx="6" cy="6" r="2.2" fill="${W}"/>
+    <path d="M17.6 9.6a4 4 0 0 0-3.8 5.4l-5 5a1.8 1.8 0 0 0 2.5 2.5l5-5a4 4 0 0 0 5.4-3.8l-2.4 2.4-2-.5-.5-2z" fill="${GR}"/>`,
+  chat: `<path d="M4.4 4h15.2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H11l-4.6 3.6V17h-2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="${W}"/><path d="M7 9h10M7 12.4h6.4" stroke-width="1.6"/>`,
+  dealer: `<path d="M6 9.4 9.6 6h4.8L18 9.4v9.4a2.2 2.2 0 0 1-2.2 2.2H8.2A2.2 2.2 0 0 1 6 18.8z" fill="${D}"/><path d="M9.6 6V3.6h4.8V6" stroke-width="1.5"/>
+    <rect x="8.8" y="11" width="6.4" height="5.8" rx="1.2" fill="${G}" stroke-width="1.2"/><path d="M12 12.2v3.4M10.8 13.2h2.2" stroke="${W}" stroke-width="1.1"/>`,
+  courier: `<path d="M8.4 7.4 14.4 4.4l6 3v7.2l-6 3-6-3z" fill="${TAN}"/><path d="M8.4 7.4l6 3 6-3M14.4 10.4v7.2"/><path d="M2.4 9h3.6M1.6 12.4h4.4M2.8 15.8h3.2" stroke="${B}" stroke-width="1.8"/>`,
+  stairs: `<path d="M3 20.6v-4.4h4.4v-4.4h4.4V7.4h4.4V3h4.8v17.6z" fill="${TAN}"/><path d="M14.4 3.4l1.6 1.6" stroke="${O}" stroke-width="1.6"/>`,
+  contract: `<path d="M5.4 2.8h9.4l4 4v13a1.6 1.6 0 0 1-1.6 1.6H5.4a1.6 1.6 0 0 1-1.6-1.6V4.4a1.6 1.6 0 0 1 1.6-1.6z" fill="${W}"/><path d="M14.8 2.8v4h4"/>
+    <path d="M7 9.4h7.4M7 12.4h9" stroke-width="1.3"/><path d="M7 17.8c1.2-1.6 1.8-1.6 2.4 0s1.4 1.4 2.4-.4 1.8-.8 2.6.4" stroke="${B}" stroke-width="1.4"/>`,
+  branch: `<path d="M2.6 21V10.4L7.8 7l5.2 3.4V21z" fill="${O}"/><path d="M11.4 21V6.2l5-3.2 5 3.2V21z" fill="${B}"/>
+    <rect x="5.8" y="14.6" width="3.6" height="6.4" fill="${W}" stroke-width="1.2"/><rect x="14.6" y="9" width="3.6" height="3.2" fill="${LB}" stroke-width="1.1"/><rect x="14.6" y="14.6" width="3.6" height="3.2" fill="${LB}" stroke-width="1.1"/>`,
+  taser: `<path d="M13.6 2.6 5.4 13.4h5.4l-1.6 8 8.4-11h-5.4z" fill="${LB}"/>`,
+  passenger: `<circle cx="12" cy="6.4" r="3.4" fill="${SK}"/><path d="M5 20.6c0-4 3-6.8 7-6.8s7 2.8 7 6.8z" fill="${Y}"/><path d="M9.2 13.8 12 17l2.8-3.2" stroke-width="1.3"/>`,
 };
 
 // a few names point to the same drawing
