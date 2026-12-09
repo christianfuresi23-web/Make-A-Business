@@ -1,5 +1,6 @@
 // Settings panel (used by the main menu and the pause menu).
 import { h, clear, put } from './dom.js';
+import { icon } from './icons.js';
 import { t, LANGS, LANG_NAMES, setLanguage } from '../i18n.js';
 import { saveSettings } from '../storage.js';
 
@@ -25,7 +26,7 @@ export function settingsPanel(app, { onBack, compact = false } = {}) {
         h('div', t('settings.volume')), range(0, 1, 0.05, s.volume, (v) => { s.volume = v; }, (v) => `${Math.round(v * 100)}%`),
         h('div', t('settings.quality')), seg(['low', 'medium', 'high'], s.quality, (q) => t(`settings.${q}`), (q) => { s.quality = q; }),
         h('div', t('settings.fov')), range(55, 100, 1, s.fov, (v) => { s.fov = v; }, (v) => `${v}°`),
-        h('div', t('settings.invertY')), seg([false, true], s.invertY, (v) => (v ? '✔' : '✖'), (v) => { s.invertY = v; }),
+        h('div', t('settings.invertY')), seg([false, true], s.invertY, (v) => icon(v ? 'check' : 'cross'), (v) => { s.invertY = v; }),
       ),
       compact ? null : h('h3', t('settings.controls')),
       compact ? null : h('div.keys',
@@ -34,6 +35,7 @@ export function settingsPanel(app, { onBack, compact = false } = {}) {
         h('div', h('kbd', 'Space')), h('div', t('controls.jump')),
         h('div', h('kbd', 'E'), ' / ', h('kbd', 'F')), h('div', t('controls.interact')),
         h('div', h('kbd', 'Tab')), h('div', t('controls.phone')),
+        h('div', h('kbd', 'M')), h('div', t('controls.map')),
         h('div', h('kbd', 'V')), h('div', t('controls.camera')),
         h('div', h('kbd', 'Esc')), h('div', t('controls.pause')),
       ),

@@ -1,6 +1,7 @@
 // Lobby overlay: room code, players, host controls, wardrobe and gold-token shop.
 import * as THREE from 'three';
 import { h, clear, put } from './dom.js';
+import { icon } from './icons.js';
 import { t } from '../i18n.js';
 import { COSMETICS, SHOP_ITEMS, MAX_PLAYERS } from '../config.js';
 import { saveProfile } from '../storage.js';
@@ -8,12 +9,6 @@ import { PreviewStage } from '../render/preview.js';
 import { Character } from '../render/character.js';
 
 const CATS = ['skin', 'hair', 'hairColor', 'hat', 'glasses', 'top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'acc'];
-const ICONS = {
-  none: '🚫', short: '✂️', spiky: '⚡', long: '💇', afro: '🌀', bun: '🍡', mohawk: '🦔', curly: '➰', cap: '🧢', beanie: '🧶', cowboy: '🤠',
-  headphones: '🎧', chef: '👨‍🍳', tophat: '🎩', crown: '👑', round: '👓', sun: '🕶️', nerd: '🤓', star: '⭐', monocle: '🧐', tshirt: '👕', hoodie: '🧥',
-  tank: '🎽', jacket: '🥼', suit: '👔', tux: '🤵', pants: '👖', shorts: '🩳', skirt: '👗', tie: '👔', scarf: '🧣', backpack: '🎒', mustache: '🥸',
-  beard: '🧔', chain: '⛓️', cape: '🦸',
-};
 
 export class LobbyUI {
   constructor(client) {
@@ -45,23 +40,23 @@ export class LobbyUI {
       ? h('div.code', room.code)
       : h('div.code.off', room.opening ? t('net.opening') : t('lobby.offline'));
     put(this.codeBox,
-      h('div.row', h('h2', { style: { margin: 0, fontSize: '26px' } }, `🚐 ${t('lobby.title')}`), h('div.grow'), h('span', { style: { fontWeight: 900 } }, t('hud.day', { d: st.day }))),
+      h('div.row', h('h2', { style: { margin: 0, fontSize: '26px' } }, icon('van'), ' ', t('lobby.title')), h('div.grow'), h('span', { style: { fontWeight: 900 } }, t('hud.day', { d: st.day }))),
       h('div', { style: { fontWeight: 800, fontSize: '14px' } }, t('lobby.code')),
       codeEl,
       room.online ? h('div.row', h('div', { style: { fontSize: '13px', fontWeight: 800, flex: 1 } }, t('net.online')),
-        h('button.btn.small.white', { on: { click: () => { navigator.clipboard?.writeText(room.code); c.toast(t('lobby.copied'), 'good'); } } }, t('lobby.copy'))) : null,
+        h('button.btn.small.white', { on: { click: () => { navigator.clipboard?.writeText(room.code); c.toast(t('lobby.copied'), 'good'); } } }, icon('copy'), t('lobby.copy'))) : null,
       !room.online && !room.opening && c.isHost ? h('div', { style: { fontSize: '13px', fontWeight: 800 } }, t('net.offline')) : null,
       h('div', { style: { fontWeight: 900, marginTop: '8px' } }, t('lobby.players', { n: st.players.length })),
       h('div.players', st.players.map((p) => h(`div.pl${p.inVan ? '.van' : ''}${p.eliminated ? '.out' : ''}`,
-        p.inVan ? '🚐' : '🧍', h('span.grow', p.name),
+        icon(p.bot ? 'bot' : p.inVan ? 'van' : 'user'), h('span.grow', p.name),
         p.host ? h('span.tag', t('lobby.host')) : null, p.bot ? h('span.tag', t('lobby.bot')) : null, p.eliminated ? h('span.tag', t('lobby.eliminated')) : null))),
       c.isHost ? h('div.row', { style: { marginTop: '10px', flexWrap: 'wrap' } },
         h('button.btn.small.white', { disabled: st.players.length >= MAX_PLAYERS, on: { click: () => c.action('addBot') } }, t('lobby.addBot')),
         h('button.btn.small.white', { disabled: !st.players.some((p) => p.bot), on: { click: () => c.action('removeBot') } }, t('lobby.removeBot')),
-        h('button.btn.small.green', { on: { click: () => c.action('start') } }, `🚐 ${t('lobby.start')}`)) : null,
+        h('button.btn.small.green', { on: { click: () => c.action('start') } }, icon('van'), t('lobby.start'))) : null,
       h('div', { style: { marginTop: '10px', fontWeight: 800, fontSize: '14px' } }, c.myBiz() ? t('lobby.yourBiz', { b: t(`biz.${c.myBiz().type}`) }) : t('lobby.noBizYet')),
     );
-    this.tokensBox.textContent = `🪙 ${c.app.profile.tokens}`;
+    put(clear(this.tokensBox), icon('coin'), ` ${c.app.profile.tokens}`);
     this.hint.textContent = me?.inVan ? t('lobby.inVan') : `${t('lobby.hint')}`;
     if (st.countdown != null) {
       this.count.textContent = t('lobby.countdown', { s: st.countdown });
@@ -84,9 +79,9 @@ export class LobbyUI {
     const prevBox = h('div.wardrobe-preview', canvas);
     const body = h('div.scroll');
     const tabs = h('div.tabs');
-    panel.append(h('h2', `👕 ${t('wardrobe.title')}`), prevBox, tabs, body,
+    panel.append(h('h2', icon('hanger'), ' ', t('wardrobe.title')), prevBox, tabs, body,
       h('div.row', { style: { marginTop: '12px' } },
-        h('button.btn.white', { on: { click: () => { this.randomize(); } } }, `🎲 ${t('wardrobe.random')}`),
+        h('button.btn.white', { on: { click: () => { this.randomize(); } } }, icon('dice'), t('wardrobe.random')),
         h('div.grow'),
         h('button.btn.green', { on: { click: () => this.closeSide() } }, t('wardrobe.done'))));
     this.el.append(panel);
@@ -128,7 +123,7 @@ export class LobbyUI {
                 this.setApp(k, o.id, renderBody);
               },
             },
-          }, `${ICONS[o.id] || ''} ${t(`cos.${o.id}`)}`, locked ? h('span.lock', `🔒 ${o.cost}🪙`) : null);
+          }, t(`cos.${o.id}`), locked ? h('span.lock', icon('lock'), ` ${o.cost} `, icon('coin')) : null);
         })));
       }
     };
@@ -173,11 +168,11 @@ export class LobbyUI {
     const tok = h('div.tokens');
     const render = () => {
       clear(grid);
-      tok.textContent = `🪙 ${prof.tokens}`;
+      put(clear(tok), icon('coin'), ` ${prof.tokens}`);
       for (const it of SHOP_ITEMS) {
         const owned = prof.items[it.id] || 0;
         grid.append(h('div.item-card',
-          h('div.row', h('div.ico', it.icon), h('div.grow'), h('div.tokens', { style: { fontSize: '16px', padding: '4px 10px' } }, `${it.cost} 🪙`)),
+          h('div.row', h('div.ico', icon(it.icon)), h('div.grow'), h('div.tokens', { style: { fontSize: '16px', padding: '4px 10px' } }, `${it.cost} `, icon('coin'))),
           h('div.nm', t(`item.${it.id}`)),
           h('div.ds', t(`item.${it.id}.d`)),
           h('div.row', h('span', { style: { fontWeight: 800, fontSize: '13px' } }, t('shop.owned', { n: owned })), h('div.grow'),
@@ -190,7 +185,7 @@ export class LobbyUI {
                   prof.items[it.id] = owned + 1;
                   saveProfile(prof);
                   app.audio.play('cash');
-                  c.toast(`${it.icon} ${t('shop.bought')}`, 'good');
+                  c.toast(t('shop.bought'), 'good');
                   this.key = '';
                   render();
                 },
@@ -199,7 +194,7 @@ export class LobbyUI {
       }
     };
     render();
-    panel.append(h('h2', `🪙 ${t('shop.title')}`), h('div', { style: { fontWeight: 800, marginBottom: '10px' } }, t('shop.info')),
+    panel.append(h('h2', icon('vending'), ' ', t('shop.title')), h('div', { style: { fontWeight: 800, marginBottom: '10px' } }, t('shop.info')),
       h('div.scroll', grid),
       h('div.row', { style: { marginTop: '12px' } }, tok, h('div.grow'), h('button.btn.green', { on: { click: () => this.closeSide() } }, t('wardrobe.done'))));
     this.el.append(panel);

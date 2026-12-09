@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ratingOf, businessmanChance, ratingDemandMult, priceScore, reviewStars, billsDue,
   daysUntilBills, robberyAmount, hackPauseDays, customerRates, venueScore, qualityScore,
-  isOpen, clampPrice, nextLevelCost, guardCost,
+  isOpen, clampPrice, nextLevelCost, guardCost, quotaFor, dayEarnings, scoreOf,
 } from '../src/sim/economy.js';
 
 const biz = (o = {}) => ({ id: 'b1', type: 'beauty', level: 1, decor: [], priceMult: 1, reviews: [], ownerOnline: true, ...o });
@@ -108,5 +108,23 @@ describe('misc', () => {
   it('level costs', () => {
     expect(nextLevelCost(1)).toBe(1200);
     expect(nextLevelCost(5)).toBe(null);
+  });
+});
+
+describe('daily quota and leaderboard', () => {
+  it('starts at 150, grows by 40 a day and stops at 600', () => {
+    expect(quotaFor(1)).toBe(150);
+    expect(quotaFor(2)).toBe(190);
+    expect(quotaFor(5)).toBe(310);
+    expect(quotaFor(40)).toBe(600);
+  });
+  it('earnings are sales + side jobs - stolen', () => {
+    expect(dayEarnings({ sales: 300, crime: 80, stolen: 100 })).toBe(280);
+    expect(dayEarnings({ sales: 0, crime: 0, stolen: 50 })).toBe(0);
+  });
+  it('points mix money, stars and tokens; stars count fully after 3 reviews', () => {
+    expect(scoreOf({ money: 450, stars: 4.5, nStars: 10, tokens: 10 })).toBe(45 + 90 + 50);
+    expect(scoreOf({ money: 450, stars: 4.5, nStars: 1, tokens: 0 })).toBe(45 + 30);
+    expect(scoreOf({ money: 100 })).toBe(10);
   });
 });

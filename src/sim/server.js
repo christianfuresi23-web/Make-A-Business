@@ -2,7 +2,7 @@
 // talks to it through messages, so single player and multiplayer share exactly the same code path.
 import {
   NET_VERSION, MAX_PLAYERS, START_MONEY, DAY_START_MIN, DAY_END_MIN, DAY_REAL_SECONDS, VAN_COUNTDOWN,
-  RIDE_SECONDS, SUMMARY_SECONDS, BUSINESS_TYPES, BUSINESS_IDS, BOT_BUSINESS_IDS, DECOR, LEVELS, SHOP_ITEMS,
+  RIDE_SECONDS, PICKUP_SECONDS, QUOTA, BUSINESS_TYPES, BUSINESS_IDS, BOT_BUSINESS_IDS, DECOR, LEVELS, SHOP_ITEMS,
   PLAYER_BUFFS, LOOT_TABLE, HACK_PACKAGES, HACK_CLIENTS, ARREST_DAYS, CRIME, POLICE, TOKENS_PER_BUSINESSMAN,
   ALARM_COST, BOT_NAMES, NPC_NAMES, COSMETICS, DEFAULT_APPEARANCE, BILL_PERIOD_DAYS,
 } from '../config.js';
@@ -11,14 +11,16 @@ import {
   generateCity, findPath, nearestNode, plotToWorld, BIZ, segmentBlocked, collidersNear, resolveCircle,
   insideBusiness,
 } from './citygen.js';
-import { LOBBY } from './lobbylayout.js';
+import { LOBBY, vanSeat } from './lobbylayout.js';
 import { Rng, dist, dist2, clamp, round2 } from '../util.js';
 import { poolSize } from '../i18n.js';
 
 export const TICK = 0.1;
 const MIN_SPAN = DAY_END_MIN - DAY_START_MIN;
 
-function newToday() { return { sales: 0, crime: 0, spent: 0, stolen: 0, served: 0, bills: 0, guard: 0 }; }
+function newToday() {
+  return { sales: 0, crime: 0, spent: 0, stolen: 0, served: 0, bills: 0, guard: 0, fines: 0, seized: 0, tokens: 0, startClock: null, paused: false };
+}
 function cleanName(s, fallback) {
   const v = String(s || '').replace(/[<>]/g, '').trim().slice(0, 16);
   return v || fallback;
@@ -85,7 +87,7 @@ export class GameServer {
     const p = c.pid && this.players.get(c.pid);
     if (!p) return;
     if (msg.t === 'p') {
-      if (p.jailT > 0 || p.inVan) return;
+      if (p.jailT > 0 || (p.inVan && this.phase !== 'lobby') || this.phase === 'pickup' || this.phase === 'ride') return;
       p.x = +msg.x || 0; p.y = +msg.y || 0; p.z = +msg.z || 0; p.ry = +msg.ry || 0; p.anim = msg.a | 0;
       return;
     }
@@ -118,6 +120,7 @@ export class GameServer {
       p.scene = 'city';
       if (this.phase === 'day') {
         this.placeAtBusiness(p);
+        if (p.today.startClock == null) p.today.startClock = this.clock;
         for (const n of this.npcs.values()) c.send(this.npcAddMsg(n));
         this.refreshOffers(p);
       }
@@ -137,7 +140,7 @@ export class GameServer {
       inVan: false, scene: 'lobby', x: 0, y: 0, z: 0, ry: 0, anim: 0,
       wanted: 0, escapeT: 0, crimeDays: 0, loot: 0, hasPackage: false, contract: null, offers: [], offerT: 60,
       channel: null, buffs: {}, lawyerShield: false, maskDay: 0, shoesDay: 0, today: newToday(), boughtFrom: [],
-      jailT: 0, cont: false, meDirty: true, meT: 0,
+      jailT: 0, cont: false, meDirty: true, meT: 0, tokens: 0, debt: 0, pendingElim: null, elimReason: null,
       botKind: bot ? this.rng.float(0.45, 0.95) : 0, botDelay: bot ? this.rng.float(2.2, 4.2) : 0,
     };
     this.players.set(p.id, p);
@@ -315,10 +318,12 @@ export class GameServer {
     if (!b) return;
     const [rx, rz] = plotToWorld(this.plotOf(b), ...BIZ.register);
     if (dist(p.x, p.z, rx, rz) > 6.5) { this.toast(p, 'toast.tooFar', {}, 'bad'); return; }
-    let msgKey = null, v = 0;
-    if (b.register > 0) { v += b.register; p.money += b.register; msgKey = 'toast.deposited'; this.toast(p, msgKey, { v: b.register }, 'good'); b.register = 0; }
-    if (p.loot > 0) { this.toast(p, 'toast.banked', { v: p.loot }, 'good'); p.money += p.loot; p.today.crime += p.loot; v += p.loot; p.loot = 0; }
-    if (v > 0) this.sfx(p, 'cash');
+    if (b.register > 0) {
+      p.money += b.register;
+      this.toast(p, 'toast.deposited', { v: b.register }, 'good');
+      this.sfx(p, 'cash');
+      b.register = 0;
+    }
     p.meDirty = true;
   }
 
@@ -476,7 +481,7 @@ export class GameServer {
   actNewBusiness(p) {
     if (!p.eliminated) return;
     p.eliminated = false; p.choseNew = true; p.money = START_MONEY; p.bizId = null; p.wanted = 0; p.loot = 0;
-    p.buffs = {}; p.contract = null; p.hasPackage = false; p.today = newToday();
+    p.buffs = {}; p.contract = null; p.hasPackage = false; p.today = newToday(); p.tokens = 0; p.debt = 0; p.elimReason = null;
     if (this.phase === 'day') {
       this.assignBusiness(p); p.scene = 'city'; this.placeAtBusiness(p); this.refreshOffers(p);
     } else {
@@ -491,10 +496,10 @@ export class GameServer {
     if (this.phase === 'lobby') this.tickLobby(dt);
     else if (this.phase === 'ride') { this.phaseT -= dt; if (this.phaseT <= 0) this.startDay(); }
     else if (this.phase === 'day') this.tickDay(dt);
-    else if (this.phase === 'summary') {
+    else if (this.phase === 'pickup') {
       this.phaseT -= dt;
-      const waiting = this.humans().filter((p) => !p.eliminated);
-      if (this.phaseT <= 0 || (waiting.length > 0 && waiting.every((p) => p.cont))) this.toLobby();
+      this.updateNpcs(dt);
+      if (this.phaseT <= 0) this.toLobby();
     }
     this.broadcastSnap();
     this.flush(dt);
@@ -557,6 +562,14 @@ export class GameServer {
   }
 
   placeInLobby(p) {
+    if (p.bot) {
+      // bots are already sitting in the van
+      const bots = [...this.players.values()].filter((x) => x.bot);
+      const [x, y, z, ry] = vanSeat(bots.indexOf(p));
+      this.teleport(p, x, y, z, ry, 'lobby');
+      p.anim = 3;
+      return;
+    }
     const idx = [...this.players.values()].indexOf(p) % LOBBY.spawn.length;
     const [x, z] = LOBBY.spawn[idx];
     this.teleport(p, x, 0, z, Math.PI, 'lobby');
@@ -587,7 +600,7 @@ export class GameServer {
   startDay() {
     this.phase = 'day'; this.clock = DAY_START_MIN;
     for (const b of this.biz.values()) {
-      b.robbedToday = false; b.queue = []; b.robbery = null;
+      b.robbedToday = false; b.queue = []; b.robbery = null; b.custAcc = 0; b.custNext = this.rng.float(0.5, 1.2);
       const owner = this.players.get(b.ownerId);
       b.ownerOnline = !!owner && (owner.connected || owner.bot);
     }
@@ -596,6 +609,9 @@ export class GameServer {
       p.cont = false; p.boughtFrom = []; p.crimeDays = 0; p.jailT = 0;
       if (!(p.connected || p.bot) || p.eliminated) continue;
       p.inVan = false;
+      p.today.startClock = DAY_START_MIN;
+      const b = this.bizOf(p);
+      if (b && (b.pausedUntil || 0) >= this.day) p.today.paused = true;
       this.placeAtBusiness(p);
       p.offers = [];
       this.refreshOffers(p);
@@ -630,28 +646,39 @@ export class GameServer {
   }
 
   endDay() {
-    this.phase = 'summary';
-    this.phaseT = SUMMARY_SECONDS;
+    this.phase = 'pickup';
+    this.phaseT = PICKUP_SECONDS;
     this.clock = DAY_END_MIN;
     const day = this.day;
+    const quota = E.quotaFor(day);
+    // 20:00: shops close, customers go home, the police stop chasing; the van comes to pick everyone up
+    for (const b of this.biz.values()) { this.kickQueue(b); b.robbery = null; }
+    this.police = [];
     const results = [];
     for (const p of this.players.values()) {
+      p.channel = null; p.wanted = 0; p.loot = 0; p.jailT = 0; p.hasPackage = false; p.contract = null;
       if (p.eliminated) continue;
       const b = this.bizOf(p);
       const online = p.connected || p.bot;
       if (!b || !online) continue;
-      // the register and any loot go to the bank at the end of the day
+      // the register goes to the bank
       p.money += b.register; b.register = 0;
-      if (p.loot > 0) { p.money += p.loot; p.today.crime += p.loot; p.loot = 0; }
+      const earned = E.dayEarnings(p.today);
+      const late = (p.today.startClock ?? DAY_START_MIN) > QUOTA.lateStartMin;
+      const exempt = p.today.paused || (b.pausedUntil || 0) >= day || late;
+      const quotaMet = exempt || earned >= quota;
       if (b.guard) {
         if (p.money >= E.guardCost(b)) { p.money -= E.guardCost(b); p.today.guard = E.guardCost(b); }
         else { b.guard = false; this.toast(p, 'toast.guardQuit', {}, 'bad'); }
       }
-      let bankrupt = false;
+      let bankrupt = false, debtPaid = 0;
+      // unpaid fines first, then the bills (every 5 days)
+      if (p.debt > 0) {
+        if (p.money >= p.debt) { p.money -= p.debt; debtPaid = p.debt; p.debt = 0; } else bankrupt = true;
+      }
       const bills = E.billsDue(b, day);
-      if (bills) {
-        if (p.money >= bills.total) { p.money -= bills.total; p.today.bills = bills.total; }
-        else bankrupt = true;
+      if (bills && !bankrupt) {
+        if (p.money >= bills.total) { p.money -= bills.total; p.today.bills = bills.total; } else bankrupt = true;
       }
       if (b.type === 'scam' && !bankrupt) {
         b.heat = clamp((b.heat || 0) + CRIME.scamRaidHeatPerDay, 0, 0.6);
@@ -663,49 +690,72 @@ export class GameServer {
           this.toast(p, 'toast.raid', { d: day + days }, 'bad');
         }
       }
-      results.push({ p, b, bills, bankrupt });
+      const reason = bankrupt ? 'bankrupt' : quotaMet ? null : 'quota';
+      results.push({ p, b, bills, earned, quotaMet, exempt, reason, debtPaid });
     }
-    // leaderboard (net worth)
-    const board = [...this.players.values()]
-      .filter((p) => (p.connected || p.bot))
-      .map((p) => ({ name: p.name, bot: p.bot, worth: E.netWorth(p, this.bizOf(p)), type: this.bizOf(p)?.type || null, eliminated: p.eliminated }))
-      .sort((a, b) => b.worth - a.worth);
-    for (const { p, b, bills, bankrupt } of results) {
-      const rating = E.ratingOf(b.reviews);
-      const summary = {
-        t: 'summary', day, bankrupt, today: p.today, balance: p.money, rating, nReviews: b.reviews.length,
-        billsNeeded: bills?.total || 0, nextBills: { days: E.daysUntilBills(day) || BILL_PERIOD_DAYS, total: E.upcomingBills(b).total },
-        board, type: b.type,
-      };
-      if (bankrupt) {
-        p.eliminated = true; p.choseNew = false;
-        this.biz.delete(b.id); p.bizId = null;
-        if (p.bot) { p.eliminated = false; p.money = START_MONEY; }
-      }
-      this.sendTo(p, summary);
+    const { dayBoard, allBoard } = this.leaderboards(day, results);
+    for (const r of results) {
+      const { p, b, bills } = r;
+      if (r.reason) { p.pendingElim = r.reason; p.elimReason = r.reason; }
+      this.sendTo(p, {
+        t: 'summary', day, quota, reason: r.reason, earned: r.earned, quotaMet: r.quotaMet, exempt: r.exempt,
+        today: p.today, balance: p.money, rating: E.ratingOf(b.reviews), nReviews: b.reviews.length,
+        billsNeeded: bills?.total || 0, debtPaid: r.debtPaid, debt: p.debt || 0,
+        nextBills: { days: E.daysUntilBills(day) || BILL_PERIOD_DAYS, total: E.upcomingBills(b).total },
+        type: b.type, plot: b.plot, dayBoard, allBoard,
+      });
       p.meDirty = true;
     }
     for (const p of this.humans()) {
-      if (!results.find((r) => r.p === p)) this.sendTo(p, { t: 'summary', day, bankrupt: false, spectator: true, today: p.today, balance: p.money, board });
+      if (!results.find((r) => r.p === p)) this.sendTo(p, { t: 'summary', day, quota, spectator: true, today: p.today, balance: p.money, dayBoard, allBoard });
     }
-    this.npcs.clear();
-    this.police = [];
-    this.broadcast({ t: 'npcClear' });
     this.stateDirty = true;
-    this.save();
+  }
+
+  /** Best of the day (today's earnings, today's stars, today's tokens) and overall (money, rating, tokens). */
+  leaderboards(day, results) {
+    const list = [...this.players.values()].filter((p) => (p.connected || p.bot) && this.bizOf(p));
+    const elim = new Map(results.filter((r) => r.reason).map((r) => [r.p.id, r.reason]));
+    const dayBoard = list.map((p) => {
+      const b = this.bizOf(p);
+      const todays = b.reviews.filter((r) => r.d === day);
+      const stars = todays.length ? Math.round((todays.reduce((s, r) => s + r.s, 0) / todays.length) * 10) / 10 : null;
+      const earned = E.dayEarnings(p.today);
+      const tokens = p.today.tokens || 0;
+      return { id: p.id, name: p.name, bot: p.bot, type: b.type, earned, stars, nStars: todays.length, tokens,
+        score: E.scoreOf({ money: earned, stars, nStars: todays.length, tokens }), out: elim.get(p.id) || null };
+    }).sort((a, c) => c.score - a.score);
+    const allBoard = list.map((p) => {
+      const b = this.bizOf(p);
+      const rating = E.ratingOf(b.reviews);
+      return { id: p.id, name: p.name, bot: p.bot, type: b.type, money: p.money, rating, nReviews: b.reviews.length, tokens: p.tokens || 0,
+        score: E.scoreOf({ money: p.money, stars: rating, nStars: b.reviews.length, tokens: p.tokens || 0 }), out: elim.get(p.id) || null };
+    }).sort((a, c) => c.score - a.score);
+    return { dayBoard, allBoard };
   }
 
   toLobby() {
     this.day += 1;
     this.phase = 'lobby';
     this.countdown = null; this.forced = false;
+    this.npcs.clear();
+    this.police = [];
+    this.broadcast({ t: 'npcClear' });
     for (const p of this.players.values()) {
+      if (p.pendingElim) {
+        // the businesses of those who went bankrupt or missed the quota are gone
+        const b = this.bizOf(p);
+        if (b) { this.kickQueue(b); this.biz.delete(b.id); }
+        p.bizId = null; p.pendingElim = null; p.debt = 0;
+        if (p.bot) { p.money = START_MONEY; p.tokens = 0; } else { p.eliminated = true; p.choseNew = false; }
+      }
       p.cont = false; p.wanted = 0; p.channel = null; p.jailT = 0;
       p.inVan = !!p.bot;
       if (p.connected || p.bot) this.placeInLobby(p);
       p.meDirty = true;
     }
     this.stateDirty = true;
+    this.save();
   }
 
   save() {
@@ -713,17 +763,18 @@ export class GameServer {
   }
 
   serialize() {
-    const day = this.phase === 'summary' ? this.day + 1 : this.day;
+    const day = this.phase === 'pickup' ? this.day + 1 : this.day;
     const humans = [...this.players.values()].filter((p) => !p.bot);
     return {
       v: 1,
       meta: { name: this.saveName, day, players: humans.length, updatedAt: Date.now() },
       seed: this.seed, day, nextId: this.nextId,
       players: [...this.players.values()].map((p) => ({
-        id: p.id, profileId: p.profileId, name: p.name, app: p.app, bot: p.bot, money: p.money, bizId: p.bizId,
-        eliminated: p.eliminated, buffs: p.buffs, lawyerShield: p.lawyerShield, botKind: p.botKind, botDelay: p.botDelay,
+        id: p.id, profileId: p.profileId, name: p.name, app: p.app, bot: p.bot, money: p.pendingElim && p.bot ? START_MONEY : p.money,
+        bizId: p.pendingElim ? null : p.bizId, eliminated: p.eliminated || (!!p.pendingElim && !p.bot), buffs: p.buffs,
+        lawyerShield: p.lawyerShield, botKind: p.botKind, botDelay: p.botDelay, tokens: p.tokens || 0, debt: p.pendingElim ? 0 : p.debt || 0,
       })),
-      biz: [...this.biz.values()].map((b) => ({
+      biz: [...this.biz.values()].filter((b) => !this.players.get(b.ownerId)?.pendingElim).map((b) => ({
         id: b.id, type: b.type, ownerId: b.ownerId, plot: b.plot, level: b.level, decor: b.decor, priceMult: b.priceMult,
         cashier: b.cashier, guard: b.guard, alarm: b.alarm, reviews: b.reviews.slice(-60), pausedUntil: b.pausedUntil,
         boosts: b.boosts, heat: b.heat,
@@ -827,7 +878,14 @@ export class GameServer {
     for (const [bid, rate] of Object.entries(this.rates)) {
       const b = this.biz.get(bid);
       if (!b || !E.isOpen(b, this.day)) continue;
-      if (this.rng.next() < (rate * dt) / this.dayLength) this.spawnCustomer(b);
+      // arrivals are spread over the day with a little randomness: a good shop gets a steady flow
+      b.custAcc = (b.custAcc || 0) + (rate * dt) / this.dayLength;
+      if (b.custNext == null) b.custNext = this.rng.float(0.5, 1.2);
+      if (b.custAcc >= b.custNext) {
+        b.custAcc -= b.custNext;
+        b.custNext = this.rng.float(0.6, 1.4);
+        this.spawnCustomer(b);
+      }
     }
   }
 
@@ -942,6 +1000,7 @@ export class GameServer {
       kindness, priceMult: b.priceMult, quality: E.qualityScore(b, this.day), venue: E.venueScore(b), waited: n.waitT,
     }, () => this.rng.next());
     this.addReview(b, stars, `r.${stars}`, n);
+    if (owner && n.kind === 'boss') { owner.tokens += TOKENS_PER_BUSINESSMAN; owner.today.tokens += TOKENS_PER_BUSINESSMAN; }
     if (owner && !owner.bot) {
       this.toast(owner, 'toast.sale', { p: price }, 'good');
       this.sfx(owner, 'cash');
@@ -1032,21 +1091,35 @@ export class GameServer {
     n.robbed = true;
     const item = n.items.shift();
     const thief = this.bizOf(p)?.type === 'thief';
+    let v = 0;
     if (!item || item.v <= 0) this.toast(p, 'toast.pickEmpty', {}, 'info');
     else {
-      const v = Math.round(item.v * (thief ? CRIME.thiefLootMult : 1));
-      p.loot += v;
+      v = Math.round(item.v * (thief ? CRIME.thiefLootMult : 1));
+      p.money += v;
+      p.today.crime += v;
       this.toast(p, 'toast.pickpocket', { i: `@loot.${item.id}`, v }, 'good');
       this.sfx(p, 'steal');
     }
-    const noticed = this.rng.chance(thief ? CRIME.noticeChanceThief : CRIME.noticeChance) || this.policeNear(p.x, p.z, 15);
-    if (noticed) {
+    if (this.noticed(p, thief ? CRIME.noticeChanceThief : CRIME.noticeChance)) {
       this.setWanted(p, 1, 'pickpocket');
       n.state = 'flee'; n.speed = 4.2;
       const node = nearestNode(this.city, n.x, n.z);
       n.path = [[n.x, n.z], ...this.wanderPath(node, 4)]; n.pi = 0;
     }
+    if (p.wanted > 0) p.loot += v; // stolen while the police are after you: confiscated if they catch you
     p.meDirty = true;
+  }
+
+  /** Did someone see the crime? The victim, people nearby and above all the police. */
+  noticed(p, base) {
+    if (this.policeNear(p.x, p.z, 18)) return true;
+    let chance = base;
+    for (const n of this.npcs.values()) {
+      if (n.state !== 'walk' || n.robbed) continue;
+      if (dist2(n.x, n.z, p.x, p.z) < CRIME.witnessRange * CRIME.witnessRange) chance += CRIME.witnessBonus;
+    }
+    if (p.maskDay === this.day) chance *= CRIME.maskNoticeMult;
+    return this.rng.chance(Math.min(0.92, chance));
   }
 
   completeRobbery(p, b) {
@@ -1055,7 +1128,8 @@ export class GameServer {
     const amount = E.robberyAmount(b.register);
     b.register -= amount;
     b.robbedToday = true;
-    p.loot += amount;
+    p.money += amount;
+    p.today.crime += amount;
     const owner = this.players.get(b.ownerId);
     if (owner) {
       owner.today.stolen += amount; owner.meDirty = true;
@@ -1065,6 +1139,7 @@ export class GameServer {
     if (amount > 0) { this.toast(p, 'toast.robSuccess', { v: amount }, 'good'); this.sfx(p, 'steal'); }
     else this.toast(p, 'toast.robEmpty', {}, 'info');
     this.setWanted(p, Math.max(2, p.wanted), 'robbery');
+    p.loot += amount;
     this.stateDirty = true; p.meDirty = true;
   }
 
@@ -1075,18 +1150,57 @@ export class GameServer {
     const days = crime === 'hack' ? (p.contract?.days || 1) : (ARREST_DAYS[crime] || 1);
     p.crimeDays = Math.max(p.crimeDays || 0, days);
     if (was === 0) {
+      p.spotted = false; p.wantedT = 0;
       this.toast(p, 'toast.wanted', {}, 'bad');
       this.sfx(p, 'siren');
-      const b = this.bizOf(p);
-      if (b && this.type(b).kind === 'shop' && p.maskDay !== this.day) this.addReview(b, 1, 'r.scandal');
     }
-    // the nearest officers start the chase straight away
-    const chasers = this.police.filter((o) => o.target === p.id).length;
-    const free = this.police.filter((o) => !o.target).sort((a, c) => dist2(a.x, a.z, p.x, p.z) - dist2(c.x, c.z, p.x, p.z));
-    for (let i = 0; i < Math.min(free.length, p.wanted * 2 - chasers); i++) {
-      if (dist(free[i].x, free[i].z, p.x, p.z) < 140) { free[i].target = p.id; free[i].state = 'chase'; free[i].repathT = 0; }
-    }
+    this.dispatchPolice(p);
     this.stateDirty = true; p.meDirty = true;
+  }
+
+  /** Officers start the chase straight away; if nobody is close, a patrol car drops two officers nearby. */
+  dispatchPolice(p) {
+    const want = Math.min(6, 1 + p.wanted);
+    let chasers = this.police.filter((o) => o.target === p.id).length;
+    const free = this.police.filter((o) => !o.target).sort((a, c) => dist2(a.x, a.z, p.x, p.z) - dist2(c.x, c.z, p.x, p.z));
+    for (const o of free) {
+      if (chasers >= want) break;
+      if (dist(o.x, o.z, p.x, p.z) > 70) break;
+      o.target = p.id; o.state = 'chase'; o.repathT = 0; chasers++;
+    }
+    let spawned = 0;
+    while (chasers < want && this.police.length < POLICE.maxOfficers && spawned < 3) {
+      const o = this.spawnResponder(p);
+      if (!o) break;
+      o.target = p.id; o.state = 'chase'; o.repathT = 0;
+      chasers++; spawned++;
+    }
+    if (spawned) this.toast(p, 'toast.policeComing', {}, 'bad');
+  }
+
+  /** A new officer on a street corner 26-42 m from the suspect (just out of the way, not in front of them). */
+  spawnResponder(p) {
+    let best = null;
+    for (let i = 0; i < this.city.nodes.length; i++) {
+      const [x, z] = this.city.nodes[i];
+      const d = dist(x, z, p.x, p.z);
+      if (d < POLICE.respondMin || d > POLICE.respondMax) continue;
+      const score = (segmentBlocked(this.city, x, z, p.x, p.z) ? 0 : 10) + this.rng.next();
+      if (!best || score < best.score) best = { i, score };
+    }
+    if (!best) return null;
+    const [x, z] = this.city.nodes[best.i];
+    const o = this.makeOfficer(x, z, best.i);
+    o.temp = true;
+    this.police.push(o);
+    return o;
+  }
+
+  makeOfficer(x, z, node) {
+    return {
+      id: 'O' + (this.nextId++).toString(36), x, z, ry: 0, path: this.wanderPath(node), pi: 0, state: 'patrol', target: null,
+      repathT: 0, arrestT: 0, anim: 0, sees: false, losT: 0, temp: false,
+    };
   }
 
   releasePolice(pid) {
@@ -1096,11 +1210,18 @@ export class GameServer {
   spawnPolice() {
     this.police = [];
     const count = POLICE.baseOfficers + Math.floor(this.humans().length / 2) * POLICE.perTwoPlayers;
-    for (let i = 0; i < count; i++) {
-      const node = i === 0 ? this.city.station.node : this.rng.int(0, this.city.nodes.length - 1);
-      const [x, z] = this.city.nodes[node];
-      this.police.push({ id: 'O' + i, x, z, ry: 0, path: this.wanderPath(node), pi: 0, state: 'patrol', target: null, repathT: 0, arrestT: 0, anim: 0, sees: false, losT: 0 });
+    // one at the station, one patrolling near each player's shop, the rest anywhere
+    const nodes = [this.city.station.node];
+    for (const p of this.humans()) {
+      const b = this.bizOf(p);
+      if (b && nodes.length < count) nodes.push(this.pickNodeAround(this.plotOf(b).node, 25, 60));
     }
+    while (nodes.length < count) nodes.push(this.rng.int(0, this.city.nodes.length - 1));
+    for (const node of nodes) {
+      const [x, z] = this.city.nodes[node];
+      this.police.push(this.makeOfficer(x, z, node));
+    }
+    this.beatT = this.rng.float(...POLICE.beatEvery);
   }
 
   moveAlong(o, speed, dt) {
@@ -1120,6 +1241,7 @@ export class GameServer {
       if (o.target) {
         const t = this.players.get(o.target);
         if (!t || !t.wanted || t.scene !== 'city' || t.jailT > 0) { o.target = null; o.state = 'patrol'; o.path = null; o.arrestT = 0; }
+        else if (o.sees) t.spotted = true;
       }
       if (!o.target) {
         for (const p of wanted) {
@@ -1136,7 +1258,7 @@ export class GameServer {
         const d = dist(o.x, o.z, t.x, t.z);
         o.losT -= dt;
         if (o.losT <= 0) { o.losT = 0.4; o.sees = d < POLICE.sightRange * 1.3 && !segmentBlocked(this.city, o.x, o.z, t.x, t.z); }
-        const speed = POLICE.chaseSpeed + (t.wanted - 1) * 0.25;
+        const speed = POLICE.chaseSpeed + (t.wanted - 1) * POLICE.chasePerStar;
         if (o.sees && d < 30) {
           const dx = t.x - o.x, dz = t.z - o.z;
           if (d > 0.6) {
@@ -1176,6 +1298,23 @@ export class GameServer {
         }
       }
     }
+    // officers called in for a chase go back to their car when it is over and nobody is watching
+    this.police = this.police.filter((o) => !o.temp || o.target
+      || this.humans().some((p) => p.scene === 'city' && dist2(p.x, p.z, o.x, o.z) < 75 * 75));
+    // patrols walk by the players now and then, so the police are part of the street life
+    this.beatT -= dt;
+    if (this.beatT <= 0) {
+      this.beatT = this.rng.float(...POLICE.beatEvery);
+      const people = this.humans().filter((p) => p.scene === 'city' && p.jailT <= 0);
+      const idle = this.police.filter((o) => o.state === 'patrol' && !o.target);
+      if (people.length && idle.length) {
+        const p = this.rng.pick(people);
+        const o = idle.sort((a, c) => dist2(a.x, a.z, p.x, p.z) - dist2(c.x, c.z, p.x, p.z))[Math.min(idle.length - 1, this.rng.int(0, 2))];
+        const goal = this.pickNodeAround(nearestNode(this.city, p.x, p.z), 12, 45);
+        const path = findPath(this.city, nearestNode(this.city, o.x, o.z), goal);
+        if (path) { o.state = 'investigate'; o.path = [[o.x, o.z], ...path]; o.pi = 0; }
+      }
+    }
     // police look for hackers around the map
     this.investigateT -= dt;
     if (this.investigateT <= 0) {
@@ -1196,8 +1335,14 @@ export class GameServer {
 
   arrest(p) {
     const b = this.bizOf(p);
+    const stars = Math.max(1, p.wanted || 1);
     let days = Math.max(1, p.crimeDays || 1);
     let until = 0;
+    // whatever was stolen during the chase is confiscated
+    const seized = Math.min(p.loot || 0, Math.max(0, p.money));
+    p.money -= seized;
+    p.today.crime = Math.max(0, p.today.crime - seized);
+    p.today.seized = (p.today.seized || 0) + seized;
     if (p.lawyerShield) {
       p.lawyerShield = false;
       this.toast(p, 'toast.arrestedLawyer', {}, 'good');
@@ -1205,12 +1350,21 @@ export class GameServer {
     } else {
       if ((p.buffs.legal || 0) >= this.day) { days = Math.max(1, days - 2); delete p.buffs.legal; }
       until = this.day + days;
+      const fine = CRIME.fineBase + CRIME.finePerStar * stars;
+      const paid = Math.min(fine, Math.max(0, p.money));
+      p.money -= paid;
+      p.debt = (p.debt || 0) + (fine - paid);
+      p.today.fines = (p.today.fines || 0) + fine;
       if (b) {
         b.pausedUntil = Math.max(b.pausedUntil || 0, until);
-        if (this.type(b).kind === 'shop') { this.addReview(b, 1, 'r.arrested'); this.addReview(b, 1, 'r.arrested'); }
+        p.today.paused = true; // no quota on a day the police closed you down
+        // people only find out when the police take the owner away (a balaclava keeps it quiet)
+        if (this.type(b).kind === 'shop' && p.maskDay !== this.day) this.addReview(b, 1, 'r.arrested');
         this.kickQueue(b);
       }
       this.toast(p, 'toast.arrested', { d: until }, 'bad');
+      this.toast(p, 'toast.fined', { v: fine, c: seized }, 'bad');
+      if (p.debt > 0) this.toast(p, 'toast.debt', { v: p.debt }, 'bad');
     }
     this.sfx(p, 'arrest');
     this.cancelChannel(p);
@@ -1228,33 +1382,30 @@ export class GameServer {
       if (!p.wanted || p.scene !== 'city') continue;
       const b = this.bizOf(p);
       if (b?.type === 'thief' && insideBusiness(this.plotOf(b), p.x, p.z)) {
+        // a thief who makes it back to the hideout is safe, and so is the money
         const v = p.loot;
-        p.money += v; p.today.crime += v; p.loot = 0;
-        p.wanted = 0; p.crimeDays = 0;
+        p.loot = 0; p.wanted = 0; p.crimeDays = 0;
         this.releasePolice(p.id);
         this.toast(p, 'toast.safe', { v }, 'good');
         if (v > 0) this.sfx(p, 'cash');
         this.stateDirty = true; p.meDirty = true;
         continue;
       }
+      p.wantedT = (p.wantedT || 0) + dt;
       const seen = this.police.some((o) => o.target === p.id && o.sees);
-      p.escapeT = seen ? 0 : p.escapeT + dt;
-      if (p.escapeT >= POLICE.escapeBase + POLICE.escapePerStar * p.wanted) {
-        p.wanted = 0; p.crimeDays = 0;
+      if (seen) p.spotted = true;
+      // the escape clock only runs once an officer has seen you (or when they never find you at all)
+      p.escapeT = seen || !p.spotted ? 0 : p.escapeT + dt;
+      const lost = p.spotted && p.escapeT >= POLICE.escapeBase + POLICE.escapePerStar * p.wanted;
+      const gaveUp = !p.spotted && p.wantedT >= POLICE.giveUpSeconds;
+      if (lost || gaveUp) {
+        p.wanted = 0; p.crimeDays = 0; p.loot = 0;
         this.releasePolice(p.id);
         this.toast(p, 'toast.escaped', {}, 'good');
         this.stateDirty = true; p.meDirty = true;
       }
-    }
-    // thieves bank loot when they walk into their base even if not wanted
-    for (const p of this.players.values()) {
-      if (p.loot <= 0 || p.wanted || p.scene !== 'city') continue;
-      const b = this.bizOf(p);
-      if (b?.type === 'thief' && insideBusiness(this.plotOf(b), p.x, p.z)) {
-        this.toast(p, 'toast.banked', { v: p.loot }, 'good');
-        p.money += p.loot; p.today.crime += p.loot; p.loot = 0; p.meDirty = true;
-        this.sfx(p, 'cash');
-      }
+      // keep enough officers on the case
+      if (p.wanted && this.rng.chance(dt * 0.25)) this.dispatchPolice(p);
     }
   }
 
@@ -1301,12 +1452,13 @@ export class GameServer {
     if (!this.conns.size) return;
     const pl = [];
     for (const p of this.players.values()) {
-      if (!(p.connected || p.bot) || p.inVan || p.eliminated) continue;
+      if (!(p.connected || p.bot) || p.eliminated) continue;
+      if (p.inVan && this.phase !== 'lobby') continue;
       pl.push([p.id, round2(p.x), round2(p.y), round2(p.z), round2(p.ry), p.anim | 0, p.scene === 'city' ? 1 : 0]);
       if (p.bot && p.anim === 4) p.anim = 0;
     }
     const nl = [];
-    if (this.phase === 'day') {
+    if (this.phase === 'day' || this.phase === 'pickup') {
       for (const n of this.npcs.values()) {
         let f = 0;
         if (n.state === 'counter') f |= 1;
@@ -1324,11 +1476,12 @@ export class GameServer {
     return {
       t: 'state', phase: this.phase, day: this.day, clock: this.clock, host: this.hostPid,
       countdown: this.countdown == null ? null : Math.max(0, Math.ceil(this.countdown)), dayLength: this.dayLength,
+      quota: E.quotaFor(this.day),
       players: [...this.players.values()].filter((p) => p.connected || p.bot).map((p) => ({
         id: p.id, name: p.name, app: p.app, bot: p.bot, host: p.id === this.hostPid, bizId: p.bizId,
         eliminated: p.eliminated, inVan: p.inVan, wanted: p.wanted, scene: p.scene,
       })),
-      biz: [...this.biz.values()].map((b) => ({
+      biz: [...this.biz.values()].filter((b) => !this.players.get(b.ownerId)?.pendingElim).map((b) => ({
         id: b.id, type: b.type, ownerId: b.ownerId, ownerName: this.players.get(b.ownerId)?.name || '?', plot: b.plot,
         level: b.level, decor: b.decor, priceMult: b.priceMult, cashier: b.cashier, guard: b.guard, alarm: b.alarm,
         pausedUntil: b.pausedUntil, ownerOnline: b.ownerOnline, robbedToday: b.robbedToday, robbing: !!b.robbery,
@@ -1352,7 +1505,8 @@ export class GameServer {
       t: 'me', money: p.money, wanted: p.wanted, loot: p.loot, hasPackage: p.hasPackage, contract: p.contract,
       offers: p.offers, channel: p.channel ? { kind: p.channel.kind, t: p.channel.t, total: p.channel.total, target: p.channel.target } : null,
       buffs: p.buffs, lawyerShield: p.lawyerShield, maskDay: p.maskDay, shoesDay: p.shoesDay, eliminated: p.eliminated,
-      jail: p.jailT > 0, today: p.today, boughtFrom: p.boughtFrom, biz,
+      jail: p.jailT > 0, today: p.today, boughtFrom: p.boughtFrom, biz, debt: p.debt || 0, tokens: p.tokens || 0,
+      elimReason: p.elimReason,
     };
   }
 

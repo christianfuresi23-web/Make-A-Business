@@ -1,8 +1,10 @@
 // Customer Q&A dialog, end-of-day summary, jail notice and pause menu.
-import { h, clear, stars } from './dom.js';
+import { h, clear, put } from './dom.js';
+import { icon } from './icons.js';
 import { t, tPool, poolSize } from '../i18n.js';
 import { formatMoney } from '../util.js';
 import { BUSINESS_TYPES } from '../config.js';
+import * as E from '../sim/economy.js';
 import { settingsPanel } from './settings.js';
 
 function hash(s) { let x = 0; for (const ch of String(s)) x = (x * 31 + ch.charCodeAt(0)) | 0; return Math.abs(x); }
@@ -30,7 +32,7 @@ export class CustomerDialog {
     this.bar = h('div');
     clear(this.el).append(
       h('div.bubble',
-        h('div.who', front.boss ? `💼 ${t('dialog.businessman')}` : `🙂 ${t('dialog.customer')}`),
+        h('div.who', icon(front.boss ? 'businessman' : 'customer'), ' ', front.boss ? t('dialog.businessman') : t('dialog.customer')),
         tPool('q.generic', front.q),
         h('div.patience', this.bar)),
       h('div', { style: { color: '#fff', fontWeight: 900, textShadow: '0 2px 0 #1b1530', marginBottom: '6px' } }, t('dialog.pick')),
@@ -66,54 +68,96 @@ export class CustomerDialog {
   }
 }
 
+/** End of the day, shown in the lobby: best of the day, best overall (from day 2), your day and the rankings. */
 export class SummaryUI {
   constructor(client) {
     this.c = client;
     this.el = h('div.overlay.hidden');
     client.ui.append(this.el);
     this.data = null;
+    this.tab = 'day';
   }
   get open() { return !this.el.classList.contains('hidden'); }
 
   show(s) {
     this.data = s;
-    const c = this.c;
-    const td = s.today || {};
-    const T = s.type ? BUSINESS_TYPES[s.type] : null;
-    const line = (k, v, neg = false) => h('div.line', h('span', t(k)), h('span', { style: { color: neg && v ? '#c1121f' : 'inherit' } }, `${neg && v ? '-' : ''}${formatMoney(v || 0)}`));
-    const left = h('div.panel',
-      h('h3', `💵 ${t('summary.income')}`),
-      line('summary.sales', td.sales), line('summary.crime', td.crime),
-      h('h3', `🧾 ${t('summary.expenses')}`),
-      line('summary.upgrades', td.spent, true), line('summary.bills', td.bills, true), line('summary.guard', td.guard, true), line('summary.stolen', td.stolen, true),
-      h('div.line.total', h('span', t('summary.balance')), h('span', { style: { fontFamily: 'var(--font-title)', fontSize: '24px' } }, formatMoney(s.balance))),
-      !s.spectator && T?.kind === 'shop' ? h('div', { style: { marginTop: '8px', fontWeight: 800 } },
-        `${t('summary.customers')}: ${td.served || 0} · ${t('summary.rating')}: `, h('span', { style: { color: '#f5a400' } }, stars(s.rating)), s.rating != null ? ` ${s.rating.toFixed(1)}` : '') : null,
-      !s.spectator && !s.bankrupt && s.nextBills ? h('div.card', { style: { marginTop: '10px', fontWeight: 800 } }, t('summary.nextBills', { c: formatMoney(s.nextBills.total), n: s.nextBills.days })) : null,
-    );
-    const board = h('div.panel.board', h('h3', `🏆 ${t('summary.others')}`),
-      (s.board || []).map((p, i) => h(`div.rowp${p.name === c.myName() ? '.me' : ''}`,
-        h('span.pos', `${i + 1}.`), h('span', p.type ? BUSINESS_TYPES[p.type].icon : '💀'), h('span.grow', p.name, p.bot ? ' 🤖' : ''),
-        h('span', p.eliminated ? `💀 ${t('lobby.eliminated')}` : formatMoney(p.worth)))));
-    const btn = h('button.btn.big.green', {
-      on: {
-        click: () => {
-          c.app.audio.play('click');
-          if (s.bankrupt) { this.hide(); c.startElimination(); return; }
-          c.action('continue');
-          btn.disabled = true;
-          btn.textContent = t('summary.waitOthers');
-        },
-      },
-    }, s.bankrupt ? t('summary.bankruptNext') : t('summary.continue'));
-    clear(this.el).append(h('div.summary',
-      h('div.head', h('h2', { style: { fontFamily: 'var(--font-title)', fontSize: '40px', margin: 0, color: '#fff', textShadow: '0 4px 0 #1b1530' } }, `🌙 ${t('summary.title', { d: s.day })}`), btn),
-      s.bankrupt ? h('div.bankrupt', `💀 ${t('summary.bankrupt')} — ${t('summary.bankruptText', { c: formatMoney(s.billsNeeded) })}`) : null,
-      left, board));
+    this.tab = 'day';
+    this.render();
     this.el.classList.remove('hidden');
+    this.c.input.unlock();
   }
 
-  hide() { this.el.classList.add('hidden'); this.data = null; }
+  render() {
+    const s = this.data, c = this.c;
+    if (!s) return;
+    const td = s.today || {};
+    const T = s.type ? BUSINESS_TYPES[s.type] : null;
+    const overall = s.day >= 2;
+    const money = (v) => formatMoney(v || 0);
+    const line = (k, v, neg = false) => (v ? h('div.line', h('span', t(k)), h('span', { style: { color: neg ? '#c1121f' : 'inherit' } }, `${neg ? '-' : '+'}${money(v)}`)) : null);
+    const pts = (r, all) => h('div.pts',
+      h('span', icon('money'), all ? money(r.money) : money(r.earned)),
+      h('span', icon('star'), all ? (r.rating == null ? '-' : r.rating.toFixed(1)) : (r.stars == null ? '-' : r.stars.toFixed(1))),
+      h('span', icon('coin'), String(r.tokens || 0)));
+    const best = (r, all) => (r ? h(`div.panel.best.${all ? 'all' : 'day'}${overall ? '' : '.wide'}`, icon(all ? 'crown' : 'trophy'),
+      h('div', h('div.lab', t(all ? 'report.bestAll' : 'report.bestDay')),
+        h('div.who', icon(BUSINESS_TYPES[r.type]?.icon || 'user'), ' ', r.name, r.bot ? ' ' : '', r.bot ? icon('bot') : null),
+        h('div', { style: { fontWeight: 900 } }, t('report.points', { n: r.score })), pts(r, all))) : null);
+    const dayBest = (s.dayBoard || [])[0];
+    const allBest = overall ? (s.allBoard || [])[0] : null;
+    // your day
+    let mine = null;
+    if (!s.spectator) {
+      const qState = s.exempt ? 'free' : s.quotaMet ? 'ok' : 'miss';
+      const qBox = h(`div.quota-box.${qState}`, icon(qState === 'ok' ? 'check' : qState === 'miss' ? 'cross' : 'lock'),
+        h('div', h('div', t(qState === 'ok' ? 'report.quotaOk' : qState === 'miss' ? 'report.quotaMiss' : 'report.quotaFree')),
+          qState === 'free' ? null : h('div', { style: { fontSize: '14px' } }, `${t('report.earned')}: ${money(s.earned)} / ${t('report.quota')}: ${money(s.quota)}`)));
+      mine = h('div.mine',
+        h('div.panel',
+          h('h3', icon('money'), ' ', t('report.yourDay')),
+          qBox,
+          h('div', { style: { marginTop: '8px' } },
+            line('summary.sales', td.sales), line('summary.crime', td.crime),
+            line('summary.upgrades', td.spent, true), line('summary.bills', td.bills, true), line('summary.guard', td.guard, true),
+            line('summary.stolen', td.stolen, true), line('report.fines', td.fines, true), line('report.debt', s.debtPaid, true)),
+          h('div.line.total', h('span', t('summary.balance')), h('span', { style: { fontFamily: 'var(--font-title)', fontSize: '24px' } }, money(s.balance)))),
+        h('div.panel',
+          T?.kind === 'shop' ? h('div', { style: { fontWeight: 900, marginBottom: '6px' } }, `${t('summary.customers')}: ${td.served || 0}`) : null,
+          T?.kind === 'shop' ? h('div', { style: { fontWeight: 900 } }, `${t('summary.rating')}: `, s.rating != null ? s.rating.toFixed(1) : '-') : null,
+          !s.reason && s.nextBills ? h('div.card', { style: { marginTop: '10px', fontWeight: 800 } }, icon('calendar'), ' ', t('summary.nextBills', { c: money(s.nextBills.total), n: s.nextBills.days })) : null,
+          !s.reason ? h('div.card', { style: { marginTop: '10px', fontWeight: 800 } }, icon('quota'), ' ', t('report.nextQuota', { v: money(E.quotaFor(s.day + 1)) })) : null,
+          s.debt > 0 ? h('div.card', { style: { marginTop: '10px', fontWeight: 800, background: '#ffd6df' } }, icon('warning'), ' ', t('hud.debt', { v: money(s.debt) })) : null));
+    }
+    // rankings
+    const rows = this.tab === 'all' ? s.allBoard || [] : s.dayBoard || [];
+    const me = c.myName();
+    const table = h('table',
+      h('thead', h('tr', h('th', '#'), h('th', ''), h('th', this.tab === 'all' ? t('report.colMoney') : t('report.colEarned')), h('th', t('report.colStars')), h('th', t('report.colTokens')), h('th', t('report.colPoints')))),
+      h('tbody', rows.map((r, i) => h(`tr${r.name === me ? '.me' : ''}${r.out ? '.outr' : ''}`,
+        h('td', `${i + 1}.`),
+        h('td', icon(BUSINESS_TYPES[r.type]?.icon || 'user'), ' ', r.name, r.bot ? ' ' : '', r.bot ? icon('bot') : null, r.out ? ' ' : '', r.out ? icon('skull') : null),
+        h('td', money(this.tab === 'all' ? r.money : r.earned)),
+        h('td', icon('star'), ' ', this.tab === 'all' ? (r.rating == null ? '-' : r.rating.toFixed(1)) : (r.stars == null ? '-' : r.stars.toFixed(1))),
+        h('td', icon('coin'), ' ', String(r.tokens || 0)),
+        h('td', String(r.score))))));
+    const tabs = h('div.tabs',
+      h('button', { class: this.tab === 'day' ? 'on' : '', on: { click: () => { this.tab = 'day'; this.render(); } } }, t('report.tabDay')),
+      overall ? h('button', { class: this.tab === 'all' ? 'on' : '', on: { click: () => { this.tab = 'all'; this.render(); } } }, t('report.tabAll')) : null);
+    const btn = h('button.btn.big.green', { on: { click: () => { c.app.audio.play('click'); this.hide(); } } }, icon('play'), t('report.close'));
+    clear(this.el).append(h('div.report',
+      h('div.head', h('h2', icon('moon', 'lg'), t('report.title', { d: s.day })), btn),
+      s.reason ? h('div.out', icon('skull', 'lg'), t(s.reason === 'quota' ? 'report.outQuota' : 'report.outBankrupt')) : null,
+      best(dayBest, false), overall ? best(allBest, true) : null,
+      mine,
+      h('div.panel.boards', h('div.row', h('h3', { style: { margin: 0 } }, icon('trophy'), ' ', this.tab === 'all' ? t('report.tabAll') : t('report.tabDay')), h('div.grow'), tabs), table, h('div.help', t('report.help')))));
+  }
+
+  hide() {
+    if (!this.open) return;
+    this.el.classList.add('hidden');
+    this.data = null;
+    this.c.onSummaryClosed?.();
+  }
 }
 
 export class PauseMenu {
@@ -127,15 +171,15 @@ export class PauseMenu {
   show() {
     const c = this.c, app = c.app;
     clear(this.el).append(h('div.panel.menu-screen', { style: { width: 'min(720px, 94vw)' } },
-      h('h2', `⏸ ${t('pause.title')}`),
+      h('h2', t('pause.title')),
       h('div', { style: { fontWeight: 800, marginBottom: '10px' } }, t('pause.note')),
       settingsPanel(app, { compact: true }),
       h('div.row', { style: { marginTop: '16px', flexWrap: 'wrap' } },
-        h('button.btn.green', { on: { click: () => this.hide() } }, `▶ ${t('pause.resume')}`),
+        h('button.btn.green', { on: { click: () => this.hide() } }, icon('play'), t('pause.resume')),
         h('div.grow'),
         c.isHost
-          ? h('button.btn.red', { on: { click: () => c.quit({ save: true }) } }, `💾 ${t('pause.saveQuit')}`)
-          : h('button.btn.red', { on: { click: () => c.quit({}) } }, `🚪 ${t('pause.leave')}`))));
+          ? h('button.btn.red', { on: { click: () => c.quit({ save: true }) } }, icon('save'), t('pause.saveQuit'))
+          : h('button.btn.red', { on: { click: () => c.quit({}) } }, icon('door'), t('pause.leave')))));
     this.el.classList.remove('hidden');
     c.input.unlock();
   }

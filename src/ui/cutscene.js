@@ -1,11 +1,13 @@
 // Bankruptcy: the van driver takes you into the forest. Then you choose: new business or leave the lobby.
 import * as THREE from 'three';
 import { h, clear } from './dom.js';
+import { icon } from './icons.js';
 import { t } from '../i18n.js';
 import { ForestView } from '../render/forest.js';
 import { Character, DRIVER_APPEARANCE, ANIM } from '../render/character.js';
 
 export const DRIVER_LINE = "You didn't pay your debt, now you'll pay with your life.";
+export const DRIVER_LINE_QUOTA = "You didn't make your quota, now you'll pay with your life.";
 
 export class Cutscene {
   constructor(client) {
@@ -32,8 +34,10 @@ export class Cutscene {
     return this.forest;
   }
 
-  start() {
+  /** reason: 'bankrupt' (didn't pay) or 'quota' (didn't make the daily quota). */
+  start(reason = 'bankrupt') {
     const c = this.c;
+    this.reason = reason;
     const f = this.ensureForest();
     f.root.visible = true;
     this.active = true;
@@ -105,8 +109,9 @@ export class Cutscene {
     if (T > 4.2 && !this.said.plead) { this.said.plead = true; this.say(c.myName(), t('cut.plead')); }
     if (T > 8.2 && !this.said.driver) {
       this.said.driver = true;
-      this.say(t('cut.driver'), DRIVER_LINE);
-      c.audio.speak(DRIVER_LINE);
+      const line = this.reason === 'quota' ? DRIVER_LINE_QUOTA : DRIVER_LINE;
+      this.say(t('cut.driver'), line);
+      c.audio.speak(line);
     }
     if (T > 13.4 && !this.said.fade) {
       this.said.fade = true;
@@ -139,9 +144,9 @@ export class Cutscene {
     clear(this.sub);
     this.el.classList.add('hidden');
     clear(this.choice).append(h('div.choice',
-      h('div.bigtext', { style: { position: 'static', fontSize: '54px' } }, `💀 ${t('summary.bankrupt')}`, h('small', t('cut.over'))),
-      h('button.btn.big.green', { on: { click: () => this.finish('new') } }, `🏪 ${t('cut.newBusiness')}`),
-      h('button.btn.big.red', { on: { click: () => this.finish('leave') } }, `🚪 ${t('cut.leave')}`)));
+      h('div.bigtext', { style: { position: 'static', fontSize: '54px' } }, icon('skull'), ' ', this.reason === 'quota' ? t('cut.quotaTitle') : t('summary.bankrupt'), h('small', t('cut.over'))),
+      h('button.btn.big.green', { on: { click: () => this.finish('new') } }, icon('store'), t('cut.newBusiness')),
+      h('button.btn.big.red', { on: { click: () => this.finish('leave') } }, icon('door'), t('cut.leave'))));
     this.choice.classList.remove('hidden');
     c.input.unlock();
   }
@@ -156,7 +161,7 @@ export class Cutscene {
     const c = this.c;
     c.app.audio.play('click');
     this.stop();
-    if (choice === 'new') c.action('newBiz');
+    if (choice === 'new') { c.action('newBiz'); c.afterNewBusiness?.(); }
     else c.quit({ save: c.isHost });
   }
 

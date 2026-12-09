@@ -1,5 +1,10 @@
 // Renderer, camera, sky, sun and the day/night lighting presets.
 import * as THREE from 'three';
+import { setMaxAnisotropy } from './materials.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const SKY_VERT = `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }`;
 const SKY_FRAG = `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vDir;
@@ -11,7 +16,7 @@ const PRESETS = {
   sunset: { top: '#4b4f9c', mid: '#ff9e6b', bottom: '#7d6b8f', sun: '#ffb070', sunI: 1.9, hemiSky: '#ffd2b0', hemiGround: '#5d4f6b', hemiI: 1.25, fog: '#f0a987' },
   dusk: { top: '#1d2357', mid: '#7f5a9e', bottom: '#2b2540', sun: '#a9a3ff', sunI: 0.8, hemiSky: '#8f8fd6', hemiGround: '#2d2a44', hemiI: 0.95, fog: '#4a3f6e' },
   night: { top: '#070b1e', mid: '#18204a', bottom: '#05070f', sun: '#9fb6ff', sunI: 0.55, hemiSky: '#5b6aa8', hemiGround: '#141522', hemiI: 0.6, fog: '#0d1230' },
-  lobby: { top: '#2a2140', mid: '#3a2d55', bottom: '#1b1530', sun: '#fff0d6', sunI: 1.6, hemiSky: '#ffe9cc', hemiGround: '#4a3b5c', hemiI: 1.5, fog: '#2a2140' },
+  lobby: { top: '#15110f', mid: '#1c1714', bottom: '#120e0c', sun: '#ffe2c0', sunI: 1.05, hemiSky: '#ffe3c8', hemiGround: '#3a2f2b', hemiI: 0.58, fog: '#17120f' },
 };
 
 const tmpA = new THREE.Color(), tmpB = new THREE.Color();
@@ -25,6 +30,7 @@ export class Engine {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.quality !== 'low', powerPreference: 'high-performance', stencil: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(settings.fov || 70, 1, 0.1, 1400);
     this.camera.position.set(0, 5, 10);
@@ -74,7 +80,12 @@ export class Engine {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  setQuality(q) { this.quality = q; this.applyQuality(); this.resize(); }
+  setQuality(q) {
+    this.quality = q;
+    this.applyQuality();
+    if (this.composer) { this.composer.dispose(); this.composer = null; }
+    this.resize();
+  }
   setFov(f) { this.camera.fov = f; this.camera.updateProjectionMatrix(); }
 
   resize() {
@@ -82,6 +93,10 @@ export class Engine {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (this.composer) {
+      this.composer.setPixelRatio(this.renderer.getPixelRatio());
+      this.composer.setSize(w, h);
+    }
   }
 
   /** Blend between two presets (t 0..1). */
@@ -97,7 +112,25 @@ export class Engine {
     this.hemi.intensity = A.hemiI + (B.hemiI - A.hemiI) * t;
     this.scene.fog.color.copy(mixHex(A.fog, B.fog, t));
   }
-  setPreset(name) { this.setPresetMix(name, name, 0); this.preset = name; }
+  setPreset(name) {
+    this.setPresetMix(name, name, 0);
+    this.preset = name;
+    // indoors the key light comes from above (the ceiling lamps)
+    if (name === 'lobby') this.sunDir.set(0.32, 1, 0.5).normalize();
+  }
+
+  /** Bloom + filmic tone mapping (used in the lobby, medium and high quality only). */
+  setPost(on) { this.postOn = !!on; }
+
+  makeComposer() {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: this.quality === 'high' ? 4 : 2 });
+    this.composer = new EffectComposer(this.renderer, rt);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.34, 0.42, 0.96);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+  }
 
   /** Game clock in minutes (480 = 08:00 ... 1200 = 20:00). Returns how dark it is (0..1) for street lamps. */
   setClock(min) {
@@ -131,6 +164,14 @@ export class Engine {
 
   render() {
     this.sky.position.copy(this.camera.position);
-    this.renderer.render(this.scene, this.camera);
+    if (this.postOn && this.quality !== 'low') {
+      if (!this.composer) this.makeComposer();
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.0;
+      this.composer.render();
+    } else {
+      this.renderer.toneMapping = THREE.NoToneMapping;
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 }

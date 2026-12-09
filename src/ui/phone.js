@@ -1,6 +1,7 @@
 // The player's phone: bank, building upgrades with a 3D preview, staff, reviews, prices, map, side jobs, backpack, city.
 import * as THREE from 'three';
-import { h, clear, stars } from './dom.js';
+import { h, clear } from './dom.js';
+import { icon, starIcons } from './icons.js';
 import { t, tPool } from '../i18n.js';
 import { formatMoney, formatClock } from '../util.js';
 import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES } from '../config.js';
@@ -11,15 +12,15 @@ import { buildMarkers } from './maprender.js';
 import { saveProfile } from '../storage.js';
 
 const APPS = [
-  { id: 'bank', icon: '🏦', color: '#2ec27e' },
-  { id: 'building', icon: '🏗️', color: '#ff9f1c' },
-  { id: 'staff', icon: '🧑‍💼', color: '#3a86ff' },
-  { id: 'reviews', icon: '⭐', color: '#ffd23f' },
-  { id: 'prices', icon: '🏷️', color: '#ff5d8f' },
-  { id: 'map', icon: '🗺️', color: '#7cb342' },
-  { id: 'jobs', icon: '🕶️', color: '#2b2d42' },
-  { id: 'bag', icon: '🎒', color: '#bc6c25' },
-  { id: 'city', icon: '🏙️', color: '#7b4dff' },
+  { id: 'bank', icon: 'bank', color: '#c8f7d9' },
+  { id: 'building', icon: 'building', color: '#ffe3b8' },
+  { id: 'staff', icon: 'staff', color: '#d6e6ff' },
+  { id: 'reviews', icon: 'reviews', color: '#fff3b0' },
+  { id: 'prices', icon: 'prices', color: '#ffd6e4' },
+  { id: 'map', icon: 'map', color: '#dff2c8' },
+  { id: 'jobs', icon: 'jobs', color: '#d9d4e8' },
+  { id: 'bag', icon: 'bag', color: '#f3dcc4' },
+  { id: 'city', icon: 'city', color: '#e3dbff' },
 ];
 
 export class Phone {
@@ -99,19 +100,19 @@ export class Phone {
     const c = this.c;
     const scr = clear(this.screen);
     const st = c.state;
-    scr.append(h('div.bar', h('span', formatClock(c.clock)), h('span', `📶 🔋 ${st ? t('hud.day', { d: st.day }) : ''}`)));
+    scr.append(h('div.bar', h('span', formatClock(c.clock)), h('span', st ? t('hud.day', { d: st.day }) : '')));
     if (!this.app) {
       scr.append(
-        h('div.head', h('h3', `📱 ${t('phone.home')}`), h('div.grow'), h('button.btn.small.white', { on: { click: () => this.close() } }, '✖')),
-        h('div.apps', APPS.map((a) => h('button.app', { on: { click: () => this.go(a.id) } }, h('div.ic', { style: { background: a.color } }, a.icon), t(`app.${a.id}`)))),
+        h('div.head', h('h3', icon('phone'), ' ', t('phone.home')), h('div.grow'), h('button.btn.small.white', { on: { click: () => this.close() } }, icon('close'))),
+        h('div.apps', APPS.map((a) => h('button.app', { on: { click: () => this.go(a.id) } }, h('div.tile', { style: { background: a.color } }, icon(a.icon)), t(`app.${a.id}`)))),
         h('div', { style: { padding: '0 18px', fontWeight: 800, fontSize: '13px', opacity: 0.7 } }, t('hud.phoneHint')),
       );
       return;
     }
     const app = APPS.find((a) => a.id === this.app);
     const body = h('div.body');
-    scr.append(h('div.head', h('button.btn.small.white', { on: { click: () => this.go(null) } }, '←'), h('h3', `${app.icon} ${t(`app.${app.id}`)}`), h('div.grow'),
-      h('button.btn.small.white', { on: { click: () => this.close() } }, '✖')), body);
+    scr.append(h('div.head', h('button.btn.small.white', { on: { click: () => this.go(null) } }, icon('back')), h('h3', icon(app.icon), ' ', t(`app.${app.id}`)), h('div.grow'),
+      h('button.btn.small.white', { on: { click: () => this.close() } }, icon('close'))), body);
     const fn = this[`app_${this.app}`];
     if (fn) fn.call(this, body);
   }
@@ -127,7 +128,7 @@ export class Phone {
       const up = E.upcomingBills(b);
       const days = E.daysUntilBills(st.day);
       body.append(h('div.card',
-        h('div', { style: { fontWeight: 900, marginBottom: '4px' } }, days === 0 ? `⚠️ ${t('bank.billsToday')}` : t('bank.nextBills', { n: days })),
+        h('div', { style: { fontWeight: 900, marginBottom: '4px' } }, days === 0 ? [icon('warning'), ' ', t('bank.billsToday')] : t('bank.nextBills', { n: days })),
         h('div.line', h('span', t('bank.rent')), h('span', formatMoney(up.rent))),
         h('div.line', h('span', t('bank.products')), h('span', formatMoney(up.products))),
         b.cashier ? h('div.line', h('span', t('bank.cashier')), h('span', formatMoney(up.cashier))) : null,
@@ -146,7 +147,7 @@ export class Phone {
     if (!b) { body.append(h('div.card', t('building.noBiz'))); return; }
     const next = E.nextLevelCost(b.level);
     const opts = [];
-    if (next != null) opts.push({ id: 'level', icon: '⬆️', name: t('building.levelUp', { n: b.level + 1 }), desc: '', cost: next });
+    if (next != null) opts.push({ id: 'level', icon: 'levelup', name: t('building.levelUp', { n: b.level + 1 }), desc: '', cost: next });
     for (const d of DECOR) opts.push({ id: d.id, icon: d.icon, name: t(`decor.${d.id}`), desc: t(`decor.${d.id}.d`), cost: d.cost, owned: b.decor.includes(d.id) });
     if (!this.sel) this.sel = opts.find((o) => !o.owned)?.id || null;
     const sel = opts.find((o) => o.id === this.sel);
@@ -162,11 +163,11 @@ export class Phone {
     stage.setObject(group);
     stage.start((dt) => { for (const s of group.userData.staff) s.update(dt, 0); });
     this.preview = { stage };
-    if (next == null) body.append(h('div.card.hl', `🏆 ${t('building.max')}`));
+    if (next == null) body.append(h('div.card.hl', icon('trophy'), ' ', t('building.max')));
     for (const o of opts) {
       body.append(h(`div.upg${o.id === this.sel ? '.sel' : ''}${o.owned ? '.owned' : ''}`, { on: { click: () => { this.sel = o.id; this.disposePreview(); this.render(); } } },
-        h('div.ic', o.icon), h('div', h('div.nm', o.name), o.desc ? h('div.ds', o.desc) : null),
-        h('div.cost', o.owned ? `✔ ${t('building.owned')}` : formatMoney(o.cost))));
+        h('div.uico', icon(o.icon)), h('div', h('div.nm', o.name), o.desc ? h('div.ds', o.desc) : null),
+        h('div.cost', o.owned ? [icon('check'), ' ', t('building.owned')] : formatMoney(o.cost))));
     }
     if (sel && !sel.owned) {
       body.append(h('button.btn.green', {
@@ -183,20 +184,20 @@ export class Phone {
     if (T.kind !== 'shop') body.append(h('div.card', t('staff.notShop')));
     else {
       body.append(h('div.card',
-        h('div.row', h('div', { style: { fontSize: '30px' } }, '🧑‍💼'), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.cashier')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.cashier.d', { c: formatMoney(T.cashier) })))),
+        h('div.row', h('div.bigico', icon('staff')), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.cashier')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.cashier.d', { c: formatMoney(T.cashier) })))),
         h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, b.cashier
           ? h('button.btn.small.red', { on: { click: () => c.action('fire', { role: 'cashier' }) } }, t('staff.fire'))
           : h('button.btn.small.green', { on: { click: () => c.action('hire', { role: 'cashier' }) } }, t('staff.hire')))));
     }
     body.append(h('div.card',
-      h('div.row', h('div', { style: { fontSize: '30px' } }, '💂'), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.guard')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.guard.d')))),
+      h('div.row', h('div.bigico', icon('guard')), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.guard')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.guard.d')))),
       h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, T.kind !== 'shop' ? null : b.guard
         ? h('button.btn.small.red', { on: { click: () => c.action('fire', { role: 'guard' }) } }, t('staff.fire'))
         : h('button.btn.small.green', { on: { click: () => c.action('hire', { role: 'guard' }) } }, t('staff.hire')))));
     body.append(h('div.card',
-      h('div.row', h('div', { style: { fontSize: '30px' } }, '🚨'), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.alarm')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.alarm.d', { c: formatMoney(ALARM_COST) })))),
+      h('div.row', h('div.bigico', icon('siren')), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.alarm')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.alarm.d', { c: formatMoney(ALARM_COST) })))),
       h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, b.alarm
-        ? h('span', { style: { fontWeight: 900 } }, `✔ ${t('staff.installed')}`)
+        ? h('span', { style: { fontWeight: 900 } }, icon('check'), ' ', t('staff.installed'))
         : h('button.btn.small.green', { on: { click: () => c.action('alarm') } }, `${t('staff.install')} ${formatMoney(ALARM_COST)}`))));
   }
 
@@ -205,12 +206,12 @@ export class Phone {
     if (!b || !me?.biz) { body.append(h('div.card', t('building.noBiz'))); return; }
     const r = me.biz.rating;
     body.append(h('div.card.hl',
-      h('div', { style: { fontSize: '26px', color: '#f5a400' } }, stars(r)),
+      h('div', { style: { fontSize: '26px' } }, starIcons(r)),
       h('div', { style: { fontWeight: 900 } }, r == null ? t('reviews.none') : t('reviews.summary', { r: r.toFixed(1), n: me.biz.nReviews })),
       h('div', { style: { fontSize: '13px', fontWeight: 800 } }, t('reviews.businessmanChance', { p: `${(E.businessmanChance(r) * 100).toFixed(1)}%` })),
       h('div', { style: { fontSize: '12px', fontWeight: 700, opacity: 0.7 } }, t('reviews.private'))));
     for (const rv of [...me.biz.reviews].reverse()) {
-      body.append(h('div.review', h('div.st', stars(rv.s)), h('div.tx', tPool(rv.k, rv.i)), h('div.by', `${rv.n} · ${t('hud.day', { d: rv.d })}`)));
+      body.append(h('div.review', h('div.st', starIcons(rv.s)), h('div.tx', tPool(rv.k, rv.i)), h('div.by', `${rv.n} · ${t('hud.day', { d: rv.d })}`)));
     }
   }
 
@@ -233,7 +234,8 @@ export class Phone {
   app_map(body) {
     this.mapCanvas = h('canvas', { width: 600, height: 600 });
     body.append(h('div.mapbox', this.mapCanvas),
-      h('div.legend', h('span', `🟡 ${t('map.yourBiz')}`), h('span', `🚓 ${t('map.station')}`), h('span', `📦 ${t('map.drop')}`), h('span', `🔺 ${t('map.you')}`)));
+      h('div.legend', h('span', h('span.dot', { style: { display: 'inline-block', width: '12px', height: '12px', borderRadius: '50%', border: '2px solid #1b1530', background: '#ffd23f' } }), t('map.yourBiz')),
+        h('span', icon('police'), t('map.station')), h('span', icon('package'), t('map.drop')), h('span', h('kbd', 'M'), t('map.title'))));
     this.drawMap();
   }
 
@@ -246,7 +248,7 @@ export class Phone {
     const inCity = c.myScene === 'city';
     c.map.draw(ctx, {
       cx: 0, cz: 0, scale: 600 / 680, size: 600,
-      markers: buildMarkers(c, { police: radar, labels: true }),
+      markers: buildMarkers(c, { policeNear: radar ? 1e9 : 0, labels: true }),
       me: inCity ? { x: c.ctrl.pos.x, z: c.ctrl.pos.z, ry: c.ctrl.ry } : null,
     });
   }
@@ -254,20 +256,20 @@ export class Phone {
   app_jobs(body) {
     const c = this.c, me = c.mine;
     if (!me) return;
-    body.append(h('div.card', { style: { background: '#ffe1e8' } }, h('div', { style: { fontWeight: 900 } }, `⚠️ ${t('jobs.title')}`), h('div', { style: { fontSize: '13px', fontWeight: 700 } }, t('jobs.warning'))));
-    body.append(h('div.card', { style: { fontSize: '13px', fontWeight: 700 } }, h('div', `👛 ${t('jobs.pickpocket')}`), h('div', { style: { marginTop: '6px' } }, `💰 ${t('jobs.rob')}`)));
-    body.append(h('h3', { style: { margin: '4px 0 0', fontFamily: 'var(--font-title)' } }, `💻 ${t('jobs.contracts')}`));
+    body.append(h('div.card', { style: { background: '#ffe1e8' } }, h('div', { style: { fontWeight: 900 } }, icon('warning'), ' ', t('jobs.title')), h('div', { style: { fontSize: '13px', fontWeight: 700 } }, t('jobs.warning'))));
+    body.append(h('div.card', { style: { fontSize: '13px', fontWeight: 700 } }, h('div', icon('wallet'), ' ', t('jobs.pickpocket')), h('div', { style: { marginTop: '6px' } }, icon('loot'), ' ', t('jobs.rob'))));
+    body.append(h('h3', { style: { margin: '4px 0 0', fontFamily: 'var(--font-title)' } }, icon('hacking'), ' ', t('jobs.contracts')));
     const ct = me.contract;
     if (ct) {
       const pk = HACK_PACKAGES.find((p) => p.id === ct.pkg);
       body.append(h('div.card.hl',
         h('div', { style: { fontWeight: 900 } }, `${t('jobs.active')}: ${t('jobs.contract', { pkg: t(`pkg.${ct.pkg}`), client: t(`client.${ct.client}`) })}`),
         h('div', { style: { fontWeight: 900, fontSize: '22px' } }, formatMoney(ct.reward)),
-        h('div', { style: { fontSize: '12px', fontWeight: 800, color: '#c1121f' } }, t('jobs.risk', { d: ct.days }), pk ? ` · ${'🔥'.repeat(pk.risk + 1)}` : ''),
-        h('div', { style: { fontSize: '13px', fontWeight: 800, marginTop: '6px', opacity: ct.hacked ? 0.5 : 1 } }, `${ct.hacked ? '✔ ' : ''}${t('jobs.step.hack')}`),
+        h('div', { style: { fontSize: '12px', fontWeight: 800, color: '#c1121f' } }, t('jobs.risk', { d: ct.days }), pk ? ' · ' : '', pk ? Array.from({ length: pk.risk + 1 }, () => icon('fire')) : null),
+        h('div', { style: { fontSize: '13px', fontWeight: 800, marginTop: '6px', opacity: ct.hacked ? 0.5 : 1 } }, ct.hacked ? icon('check') : null, ct.hacked ? ' ' : '', t('jobs.step.hack')),
         h('div', { style: { fontSize: '13px', fontWeight: 800, marginTop: '4px' } }, t('jobs.step.deliver')),
         h('div.row', { style: { marginTop: '8px', flexWrap: 'wrap' } },
-          !ct.hacked && !me.channel ? h('button.btn.small.purple', { on: { click: () => { c.action('chStart', { kind: 'hack', target: 'phone' }); this.close(); } } }, `📱 ${t('jobs.hackPhone')}`) : null,
+          !ct.hacked && !me.channel ? h('button.btn.small.purple', { on: { click: () => { c.action('chStart', { kind: 'hack', target: 'phone' }); this.close(); } } }, icon('phone'), t('jobs.hackPhone')) : null,
           me.channel?.kind === 'hack' ? h('span', { style: { fontWeight: 900 } }, t('jobs.hacking')) : null,
           h('div.grow'),
           h('button.btn.small.red', { on: { click: () => c.action('abandon') } }, t('jobs.abandon')))));
@@ -287,7 +289,7 @@ export class Phone {
     const items = SHOP_ITEMS.filter((it) => (prof.items[it.id] || 0) > 0);
     if (!items.length) body.append(h('div.card.muted', t('bag.empty')));
     for (const it of items) {
-      body.append(h('div.upg', h('div.ic', it.icon), h('div', h('div.nm', `${t(`item.${it.id}`)} ×${prof.items[it.id]}`), h('div.ds', t(`item.${it.id}.d`))),
+      body.append(h('div.upg', h('div.uico', icon(it.icon)), h('div', h('div.nm', `${t(`item.${it.id}`)} ×${prof.items[it.id]}`), h('div.ds', t(`item.${it.id}.d`))),
         h('button.btn.small.green', { style: { marginLeft: 'auto' }, disabled: c.phase !== 'day' && it.id !== 'cash', on: { click: () => { c.action('use', { item: it.id }); } } }, t('bag.use'))));
     }
     const day = c.state?.day || 1;
@@ -298,9 +300,9 @@ export class Phone {
     if (active.length) {
       body.append(h('h3', { style: { margin: '6px 0 0', fontFamily: 'var(--font-title)' } }, t('bag.buffs')));
       for (const [id] of active) {
-        const icon = PLAYER_BUFFS[id]?.icon || SHOP_ITEMS.find((x) => x.id === id)?.icon || '✨';
+        const ic = PLAYER_BUFFS[id]?.icon || SHOP_ITEMS.find((x) => x.id === id)?.icon || 'shine';
         const text = PLAYER_BUFFS[id] ? t(`buff.${id}`) : t(`item.${id}.d`);
-        body.append(h('div.card', { style: { fontWeight: 800, fontSize: '13px' } }, `${icon} ${text}`));
+        body.append(h('div.card', { style: { fontWeight: 800, fontSize: '13px' } }, icon(ic), ' ', text));
       }
     }
     void saveProfile;
@@ -313,7 +315,7 @@ export class Phone {
       const rival = mine && b.id !== mine.id && b.type === mine.type;
       const paused = (b.pausedUntil || 0) >= st.day;
       body.append(h(`div.card${mine && b.id === mine.id ? '.hl' : ''}`,
-        h('div.row', h('div', { style: { fontSize: '26px' } }, T.icon),
+        h('div.row', h('div.bigico', icon(T.icon)),
           h('div.grow', h('div', { style: { fontWeight: 900 } }, t(`biz.${b.type}`)), h('div', { style: { fontSize: '13px', fontWeight: 800 } }, t('city.owner', { n: b.ownerName }), !b.ownerOnline ? ` ${t('city.offline')}` : '')),
           rival ? h('span.tag', { style: { background: '#ef476f', color: '#fff', borderRadius: '8px', padding: '2px 6px', fontWeight: 900, fontSize: '12px' } }, t('city.rival')) : null),
         h('div', { style: { fontSize: '12px', fontWeight: 800, marginTop: '4px' } }, `${paused ? t('hud.paused', { d: b.pausedUntil }) : t('hud.open')} · ${t('building.level', { n: b.level })} · ${formatMoney(b.price)}`),

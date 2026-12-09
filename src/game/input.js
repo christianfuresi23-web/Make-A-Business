@@ -39,7 +39,7 @@ export class Input {
     if (this.locked) return;
     try {
       const p = this.canvas.requestPointerLock?.({ unadjustedMovement: false });
-      if (p && p.catch) p.catch(() => { try { this.canvas.requestPointerLock(); } catch { /* ignore */ } });
+      if (p && p.catch) p.catch(() => { try { this.canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* ignore */ } });
     } catch { /* ignore */ }
   }
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }

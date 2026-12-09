@@ -2,7 +2,7 @@
 // Built in plot-local space (origin = lot centre, +z = front towards the road) and merged per material.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { toon, glow, textTexture } from './materials.js';
+import { toon, glow, textTexture, signTexture } from './materials.js';
 import { makeCar } from './props.js';
 import { compactGroup } from './batch.js';
 import { Character } from './character.js';
@@ -116,14 +116,14 @@ export function buildBusiness(s) {
       return new THREE.ExtrudeGeometry(shape, { depth: 11.8, bevelEnabled: false });
     });
     b.add(roofGeo, '#7d2e3a', 0, WALL_H, z0 - 0.4, { roof: true });
-    b.add(box(1.6, 1.6, 0.1), '#ffffff', 0, WALL_H + 1.3, z1 + 0.45, { roof: true });
+    b.add(box(1.2, 1.2, 0.1), '#ffffff', 0, WALL_H + 2.25, z1 + 0.42, { roof: true });
   } else {
     b.add(box(width + 0.6, 0.35, depth + 0.6), lvl >= 5 ? '#ffc300' : mix(wall, '#000000', 0.35), 0, WALL_H + 0.17, cz, { roof: true });
   }
   if (lvl >= 4 && type !== 'farmer') {
     const up = mix(wall, '#ffffff', 0.1);
     b.add(box(width - 1, 3.2, depth - 1.5), up, 0, WALL_H + 1.95, cz - 0.4, { roof: true });
-    for (let k = -2; k <= 2; k++) b.add(box(1.6, 1.2, 0.08), glow('#ffe8a3', 0.35), k * 2.6, WALL_H + 2.0, z1 - 1.12, { roof: true });
+    for (let k = -2; k <= 2; k++) b.add(box(1.6, 1.2, 0.08), glow('#ffe8a3', 0.35), k * 2.6, WALL_H + 2.3, z1 - 1.12, { roof: true });
     b.add(box(width - 0.6, 0.3, depth - 1.1), mix(up, '#000000', 0.3), 0, WALL_H + 3.7, cz - 0.4, { roof: true });
   }
   if (lvl >= 5) {
@@ -140,25 +140,31 @@ export function buildBusiness(s) {
     b.add(rbox(1.2, 0.8, 0.5), '#dee2e6', x1 + 0.5, 2.6, cz - 2);
   }
 
-  // ---- sign above the door
-  const signBg = lvl === 1 ? '#a47148' : accent;
-  const fg = lvl === 1 ? '#fff3d6' : (['#ffbe0b', '#39ff6a', '#e8f7fb'].includes(accent) ? '#1b1530' : '#ffffff');
-  const tex = textTexture(s.signLines || ['SHOP'], { w: 768, h: 160, bg: signBg, fg, border: lvl >= 5 ? '#ffc300' : '#1b1530', radius: 22 });
-  const signMat = lvl >= 4 || has('neon')
-    ? new THREE.MeshToonMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.55 })
-    : new THREE.MeshBasicMaterial({ map: tex });
-  const sign = new THREE.Mesh(geo('signPlane', () => new THREE.PlaneGeometry(7.4, 1.55)), signMat);
-  sign.position.set(0, WALL_H - 0.35 + (lvl >= 4 ? 0.0 : 0), z1 + 0.25);
+  // ---- sign: a big board on the front, above the roof line (never hidden by the roof or the awning)
+  const SIGN_W = 9.2, SIGN_H = (SIGN_W * 256) / 1536;
+  const sy = WALL_H + 0.62, sz = z1 + 0.4;
+  const tex = signTexture(s.signLines || ['SHOP'], {
+    bg: lvl === 1 ? '#8c5a33' : accent, fg: lvl === 1 ? '#fff3d6' : null, iconName: T.icon, trim: lvl >= 5 ? '#ffc300' : null,
+  });
+  b.add(rbox(SIGN_W + 0.36, SIGN_H + 0.3, 0.3, 0.08), lvl >= 5 ? '#ffc300' : '#1b1530', 0, sy, sz);
+  const signMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const sign = new THREE.Mesh(geo('signBoard', () => new THREE.PlaneGeometry(SIGN_W, SIGN_H)), signMat);
+  sign.position.set(0, sy, sz + 0.16);
   sign.userData.dynamic = true;
   b.group.add(sign);
   if (has('neon')) {
     const n = glow('#ff4fd8', 1.4);
-    b.add(box(7.8, 0.08, 0.08), n, 0, WALL_H + 0.47, z1 + 0.3);
-    b.add(box(7.8, 0.08, 0.08), n, 0, WALL_H - 1.17, z1 + 0.3);
-    b.add(box(0.08, 1.7, 0.08), n, -3.9, WALL_H - 0.35, z1 + 0.3);
-    b.add(box(0.08, 1.7, 0.08), n, 3.9, WALL_H - 0.35, z1 + 0.3);
+    const hx = SIGN_W / 2 + 0.32, hy = SIGN_H / 2 + 0.28;
+    b.add(box(hx * 2 + 0.08, 0.08, 0.08), n, 0, sy + hy, sz + 0.22);
+    b.add(box(hx * 2 + 0.08, 0.08, 0.08), n, 0, sy - hy, sz + 0.22);
+    b.add(box(0.08, hy * 2, 0.08), n, -hx, sy, sz + 0.22);
+    b.add(box(0.08, hy * 2, 0.08), n, hx, sy, sz + 0.22);
     b.add(rbox(1.3, 0.5, 0.06, 0.1), glow('#39ff6a', 1.3), -4.6, 2.3, z1 + 0.28);
   }
+  // ---- ceiling, seen from inside (the roof stays on), with light panels
+  const ceilGeo = geo('ceiling', () => { const g = new THREE.PlaneGeometry(width - 0.4, depth - 0.4); g.rotateX(Math.PI / 2); return g; });
+  b.add(ceilGeo, special ? mix(special.wall, '#ffffff', 0.3) : '#f4efe7', 0, WALL_H - 0.04, cz);
+  for (const [lx, lz] of [[-3.4, -5.4], [3.4, -5.4], [-3.4, -0.8], [3.4, -0.8]]) b.add(box(2.2, 0.06, 0.7), glow('#fff3cf', 1.1), lx, WALL_H - 0.08, lz);
   if (lvl >= 2 && type !== 'thief') {
     // striped awning
     for (let k = 0; k < 6; k++) {
@@ -279,8 +285,8 @@ function typeProps(b, type, lvl, accent, pro) {
         }
       }
       b.add(box(6, 2.2, 0.3), mix(accent, '#ffffff', 0.4), 0, 1.6, -7.6);
-      if (type === 'telephony') b.add(rbox(1.2, 2.2, 0.25, 0.2), '#212529', 0, WALL_H + 1.3, BIZ.z1 - 0.6, { roof: true });
-      else b.add(box(2.4, 1.6, 0.3), '#212529', 0, WALL_H + 1.1, BIZ.z1 - 0.6, { roof: true });
+      if (type === 'telephony') b.add(rbox(1.2, 2.2, 0.25, 0.2), '#212529', 0, WALL_H + 1.9, BIZ.z1 - 0.6, { roof: true });
+      else b.add(box(2.4, 1.6, 0.3), '#212529', 0, WALL_H + 1.95, BIZ.z1 - 0.6, { roof: true });
       if (pro) b.add(rbox(1.4, 1.8, 0.8), accent, 5.6, 1.05, -6.8);
       break;
     }
@@ -302,7 +308,7 @@ function typeProps(b, type, lvl, accent, pro) {
         b.add(box(0.05, 1.6, 0.5), glow('#00b4d8', 0.9), 5.58, 1.3, -6.8 + k * 1.3);
       }
       // shield logo on the roof
-      b.add(cyl(1.1, 1.1, 0.25, 6), glow('#00b4d8', 0.5), 0, WALL_H + 1.4, BIZ.z1 - 0.8, { roof: true, rot: [Math.PI / 2, 0, 0] });
+      b.add(cyl(1.1, 1.1, 0.25, 6), glow('#00b4d8', 0.5), 0, WALL_H + 2.15, BIZ.z1 - 0.8, { roof: true, rot: [Math.PI / 2, 0, 0] });
       b.add(rbox(2.2, 0.9, 1.0), '#f8f9fa', -5, 0.6, 0);
       if (pro) b.add(rbox(1.2, 1.5, 1.2), '#00b4d8', -5.8, 0.9, -6.6);
       break;
@@ -386,8 +392,8 @@ function typeProps(b, type, lvl, accent, pro) {
       b.add(cyl(0.03, 0.03, 1.4, 4), '#6c757d', 5.2, 3.5, 1.9);
       if (lvl >= 3) for (let k = 0; k < 5; k++) b.add(cyl(0.12, 0.12, 0.5, 8), '#212529', -6.4 + k * 0.5, 1.0, -7.3, { rot: [0, 0, Math.PI / 2] });
       // dumbbell sign on the roof
-      b.add(cyl(0.12, 0.12, 3.2, 8), '#212529', 0, WALL_H + 1.2, BIZ.z1 - 0.6, { roof: true, rot: [0, 0, Math.PI / 2] });
-      for (const side of [-1, 1]) b.add(cyl(0.7, 0.7, 0.4, 14), '#ffbe0b', side * 1.5, WALL_H + 1.2, BIZ.z1 - 0.6, { roof: true, rot: [0, 0, Math.PI / 2] });
+      b.add(cyl(0.12, 0.12, 3.2, 8), '#212529', 0, WALL_H + 2.1, BIZ.z1 - 0.6, { roof: true, rot: [0, 0, Math.PI / 2] });
+      for (const side of [-1, 1]) b.add(cyl(0.7, 0.7, 0.4, 14), '#ffbe0b', side * 1.5, WALL_H + 2.1, BIZ.z1 - 0.6, { roof: true, rot: [0, 0, Math.PI / 2] });
       if (pro) b.add(rbox(1.0, 1.8, 1.6), '#ffbe0b', -6.1, 1.05, -6.8);
       break;
     }
@@ -429,9 +435,9 @@ export function buildVacant(signText) {
   b.add(box(doorHalf * 2, WALL_H - 3.0, t), wall, 0, 3.0 + (WALL_H - 3.0) / 2, z1);
   for (let y = 0.25; y < 3; y += 0.36) b.add(box(doorHalf * 2, 0.32, 0.12), y % 0.72 < 0.36 ? '#8d99ae' : '#7a869c', 0, y + 0.1, z1);
   b.add(box(width + 0.6, 0.35, depth + 0.6), dark, 0, WALL_H + 0.17, cz, { roof: true });
-  const tex = textTexture([signText], { w: 512, h: 128, bg: '#f8f9fa', fg: '#d00000', border: '#d00000' });
-  const sign = new THREE.Mesh(geo('vacantSign', () => new THREE.PlaneGeometry(5, 1.25)), new THREE.MeshBasicMaterial({ map: tex }));
-  sign.position.set(0, 3.6, z1 + 0.25);
+  const tex = textTexture([signText], { w: 1024, h: 236, bg: '#f8f9fa', fg: '#d00000', border: '#d00000', radius: 40 });
+  const sign = new THREE.Mesh(geo('vacantSign', () => new THREE.PlaneGeometry(5, 1.15)), new THREE.MeshBasicMaterial({ map: tex }));
+  sign.position.set(0, 3.56, z1 + 0.25);
   sign.userData.dynamic = true;
   b.group.add(sign);
   const merged = compactGroup(b.group);

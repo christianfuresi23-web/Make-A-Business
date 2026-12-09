@@ -1,5 +1,6 @@
 // Main menu: new game / load game (3 save slots), join a friend, settings.
 import { h, clear, put } from './dom.js';
+import { icon } from './icons.js';
 import { t } from '../i18n.js';
 import { listSlots, deleteSlot, readSlot, firstFreeSlot, saveProfile } from '../storage.js';
 import { GAME_VERSION, MAX_SLOTS } from '../config.js';
@@ -34,7 +35,7 @@ export class MainMenu {
           value: prof.name, maxLength: 16, placeholder: t('menu.name'),
           on: { change: (e) => { prof.name = e.target.value.trim().slice(0, 16) || prof.name; saveProfile(prof); app.refreshLocalAppearance?.(); } },
         }),
-        h('div.tokens', `🪙 ${prof.tokens}`),
+        h('div.tokens', icon('coin'), ` ${prof.tokens}`),
       ),
       h('div.version', `${t('menu.version')} ${GAME_VERSION}`),
     );
@@ -44,10 +45,10 @@ export class MainMenu {
         h('div.tagline', t('menu.tagline')),
         this.error ? h('div.notice', this.error) : null,
         h('div.stack',
-          h('button.btn.big', { on: { click: () => this.go('new') } }, '🏪 ', t('menu.new')),
-          h('button.btn.big.blue', { on: { click: () => this.go('load') } }, '💾 ', t('menu.load')),
-          h('button.btn.big.pink', { on: { click: () => this.go('join') } }, '🤝 ', t('menu.join')),
-          h('button.btn.big.white', { on: { click: () => this.go('settings') } }, '⚙️ ', t('menu.settings')),
+          h('button.btn.big', { on: { click: () => this.go('new') } }, icon('store'), t('menu.new')),
+          h('button.btn.big.blue', { on: { click: () => this.go('load') } }, icon('load'), t('menu.load')),
+          h('button.btn.big.pink', { on: { click: () => this.go('join') } }, icon('join'), t('menu.join')),
+          h('button.btn.big.white', { on: { click: () => this.go('settings') } }, icon('gear'), t('menu.settings')),
           app.isElectron ? h('button.btn.big.ghost', { on: { click: () => window.close() } }, t('menu.quit')) : null,
         ),
       );
@@ -94,7 +95,7 @@ export class MainMenu {
               );
             },
           },
-        }, '🗑 ', t('slots.delete')));
+        }, icon('trash'), t('slots.delete')));
         card.append(actions);
       } else {
         card.append(h('div.name', t('slots.slot', { n: i })), h('div.meta', t('slots.empty')));

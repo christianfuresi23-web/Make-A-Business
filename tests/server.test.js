@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { GameServer, TICK } from '../src/sim/server.js';
-import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, START_MONEY } from '../src/config.js';
+import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, START_MONEY, PICKUP_SECONDS } from '../src/config.js';
+import { quotaFor } from '../src/sim/economy.js';
 import { plotToWorld, BIZ } from '../src/sim/citygen.js';
 
 function setup({ bots = 2, dayLength = 40 } = {}) {
@@ -37,15 +38,16 @@ describe('game flow', () => {
     run(VAN_COUNTDOWN + RIDE_SECONDS + 0.5);
     const bots = [...srv.players.values()].filter((p) => p.bot);
     run(121);
-    expect(srv.phase).toBe('summary');
+    // 20:00: the van comes to pick everyone up in front of their shop
+    expect(srv.phase).toBe('pickup');
     const reviews = bots.reduce((s, p) => s + (srv.bizOf(p)?.reviews.length || 0), 0);
     expect(reviews).toBeGreaterThan(3);
     expect(bots.some((p) => p.money > START_MONEY)).toBe(true);
-    expect(getSaved()).toBeTruthy();
-    expect(getSaved().day).toBe(2);
-    run(30);
+    run(PICKUP_SECONDS + 0.5);
     expect(srv.phase).toBe('lobby');
     expect(srv.day).toBe(2);
+    expect(getSaved()).toBeTruthy();
+    expect(getSaved().day).toBe(2);
   });
 
   it('unpaid bills on day 5 mean bankruptcy and elimination', () => {
@@ -56,7 +58,8 @@ describe('game flow', () => {
     me().money = 10;
     run(21);
     const sum = inbox.filter((m) => m.t === 'summary').pop();
-    expect(sum.bankrupt).toBe(true);
+    expect(sum.reason).toBe('bankrupt');
+    run(PICKUP_SECONDS + 0.5);
     expect(me().eliminated).toBe(true);
     expect(me().bizId).toBe(null);
     srv.receive('local', { t: 'a', k: 'newBiz' });
@@ -78,6 +81,8 @@ describe('game flow', () => {
     srv.receive('local', { t: 'a', k: 'chStart', kind: 'rob', target: target.id });
     expect(p.channel?.kind).toBe('rob');
     run(5);
+    // the money goes straight to the wallet; while the police chase you it can be confiscated
+    expect(p.money).toBe(START_MONEY + 400);
     expect(p.loot).toBe(400);
     expect(target.register).toBe(400);
     expect(target.robbedToday).toBe(true);
@@ -109,9 +114,11 @@ describe('game flow', () => {
   });
 
   it('saves and reloads businesses and money', () => {
-    const { srv, run, getSaved } = setup({ bots: 2, dayLength: 15 });
+    const { srv, run, getSaved, me } = setup({ bots: 2, dayLength: 15 });
     srv.receive('local', { t: 'a', k: 'van', in: true });
-    run(VAN_COUNTDOWN + RIDE_SECONDS + 16);
+    run(VAN_COUNTDOWN + RIDE_SECONDS + 5);
+    me().today.sales = 1000; // made the quota
+    run(11 + PICKUP_SECONDS);
     const save = getSaved();
     const srv2 = new GameServer({ save });
     expect(srv2.day).toBe(2);
@@ -122,6 +129,53 @@ describe('game flow', () => {
     const host = [...srv2.players.values()].find((p) => p.profileId === 'prof-host');
     expect(host.bizId).toBeTruthy();
     expect(srv2.biz.get(host.bizId).ownerOnline).toBe(true);
+  });
+
+  it('missing the daily quota is game over, making it keeps you in', () => {
+    const { srv, inbox, run, me } = setup({ bots: 0, dayLength: 20 });
+    srv.receive('local', { t: 'a', k: 'van', in: true });
+    run(VAN_COUNTDOWN + RIDE_SECONDS + 0.5);
+    me().today.sales = quotaFor(1) - 10;
+    run(21);
+    let sum = inbox.filter((m) => m.t === 'summary').pop();
+    expect(sum.quota).toBe(150);
+    expect(sum.reason).toBe('quota');
+    run(PICKUP_SECONDS + 0.5);
+    expect(me().eliminated).toBe(true);
+    // a new businessman, day 2: this time the quota is made
+    srv.receive('local', { t: 'a', k: 'newBiz' });
+    srv.receive('local', { t: 'a', k: 'van', in: true });
+    run(VAN_COUNTDOWN + RIDE_SECONDS + 0.5);
+    me().today.sales = quotaFor(2);
+    run(21);
+    sum = inbox.filter((m) => m.t === 'summary').pop();
+    expect(sum.quota).toBe(190);
+    expect(sum.reason).toBe(null);
+    expect(sum.dayBoard[0].name).toBe('Host');
+  });
+
+  it('pickpocketing pays at once; reviews about crime only come with an arrest', () => {
+    const { srv, run, me } = setup({ bots: 0, dayLength: 400 });
+    srv.receive('local', { t: 'a', k: 'van', in: true });
+    run(VAN_COUNTDOWN + RIDE_SECONDS + 0.5);
+    const p = me();
+    const b = srv.bizOf(p);
+    b.type = 'beauty';
+    srv.police = []; // nobody watching
+    srv.rng.chance = () => true; // ...but the victim notices
+    const n = [...srv.npcs.values()].find((x) => x.kind === 'ped');
+    n.items = [{ id: 'wallet', v: 60 }];
+    n.path = null; p.x = n.x + 1; p.z = n.z;
+    srv.receive('local', { t: 'a', k: 'chStart', kind: 'pick', target: n.id });
+    srv.tick(TICK);
+    for (let i = 0; i < 20; i++) { n.x = p.x - 1; n.z = p.z; srv.updateChannels(TICK); }
+    expect(p.money).toBe(START_MONEY + 60);
+    expect(p.wanted).toBe(1);
+    expect(b.reviews.length).toBe(0);
+    expect(srv.police.some((o) => o.target === p.id)).toBe(true);
+    srv.arrest(p);
+    expect(b.reviews.map((r) => r.k)).toEqual(['r.arrested']);
+    expect(p.money).toBe(START_MONEY + 60 - 60 - 200); // money seized + fine
   });
 
   it('rejects a different network version and an 11th player', () => {

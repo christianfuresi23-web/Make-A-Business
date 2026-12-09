@@ -15,6 +15,8 @@ import { Input } from './game/input.js';
 import { MainMenu } from './ui/menu.js';
 import { hostGame, joinGame } from './game/session.js';
 import { h } from './ui/dom.js';
+import { icon, preloadIconImages } from './ui/icons.js';
+import { MAP_ICONS } from './ui/maprender.js';
 
 const NAMES = ['Boss', 'Tycoon', 'Capo', 'Mogul', 'Shark', 'Jefe'];
 
@@ -35,6 +37,7 @@ class App {
     this.input = new Input(this.canvas, this.settings);
     this.lobbyView = new LobbyView();
     this.engine.scene.add(this.lobbyView.root);
+    this.lobbyView.initEnvironment(this.engine.renderer, this.engine.scene);
     this.menu = new MainMenu(this);
     this.session = null;
     this.busy = false;
@@ -65,14 +68,15 @@ class App {
   // ------------------------------------------------------------------ menu
   showMenu(error = null) {
     this.engine.setPreset('lobby');
-    this.engine.setFog(70, 240);
+    this.engine.setFog(30, 120);
+    this.engine.setPost(true);
     this.lobbyView.root.visible = true;
     this.lobbyView.resetVan();
     this.lobbyView.updateBoard({ code: null, online: false, day: 1, players: [{ name: this.profile.name, host: true }] });
     if (!this.menuChar) {
       this.menuChar = new Character(this.profile.appearance, { outline: true });
-      this.menuChar.root.position.set(5.2, 0, 1.2);
-      this.menuChar.root.rotation.y = -0.6;
+      this.menuChar.root.position.set(9.2, 0, 4.4);
+      this.menuChar.root.rotation.y = -0.7;
       this.engine.scene.add(this.menuChar.root);
     }
     this.menuChar.root.visible = true;
@@ -146,18 +150,20 @@ class App {
 
   menuFrame(dt) {
     this.menuT += dt;
-    const a = this.menuT * 0.07;
+    const a = Math.sin(this.menuT * 0.05) * 0.55;
     const cam = this.engine.camera;
-    cam.position.set(4 + Math.sin(a) * 8.5, 3.4, 1.5 + Math.cos(a) * 8.5);
-    cam.lookAt(6.5, 1.3, -0.8);
+    cam.position.set(3.2 + Math.sin(a) * 9, 3.1, 9.5 + Math.cos(a) * 2.2);
+    cam.lookAt(6.5, 1.6, -1.5);
     this.engine.follow(0, 0, 0);
-    this.lobbyView.update(dt, { nearVan: true });
+    this.lobbyView.update(dt);
     this.menuChar?.update(dt, Math.sin(this.menuT * 0.45) > 0.86 ? ANIM.cheer : ANIM.idle);
   }
 }
 
 async function boot() {
   try { await document.fonts.load('40px "Lilita One"'); } catch { /* fonts are optional */ }
+  preloadIconImages([...MAP_ICONS, 'coin', 'van', 'bot', 'user', 'crown', 'trophy', 'hanger', 'vending']);
+  await new Promise((r) => setTimeout(r, 60)); // let the icon images decode
   try {
     const app = new App();
     window.__mab = app; // handy for debugging from the devtools console
@@ -166,7 +172,7 @@ async function boot() {
     console.error(err);
     const ui = document.getElementById('ui');
     ui.replaceChildren(h('div.overlay', h('div.panel.boot-error',
-      h('h2', '⚠️ ', t('boot.title')),
+      h('h2', icon('warning'), ' ', t('boot.title')),
       h('p', t('boot.noWebgl')),
       h('p', h('small', String(err?.message || err))))));
   }

@@ -1,5 +1,10 @@
 // Shared cartoon (toon) materials. Cached by colour so hundreds of meshes share a handful of materials.
 import * as THREE from 'three';
+import { iconImage } from '../ui/icons.js';
+
+let maxAniso = 8;
+/** Called by the engine with the GPU's limit so text stays sharp at grazing angles. */
+export function setMaxAnisotropy(n) { maxAniso = Math.max(1, n || 1); }
 
 let gradient = null;
 export function gradientMap() {
@@ -78,4 +83,68 @@ export function roundRect(g, x, y, w, h, r) {
   g.arcTo(x, y + h, x, y, r);
   g.arcTo(x, y, x + w, y, r);
   g.closePath();
+}
+
+function luminance(hex) {
+  const c = new THREE.Color(hex);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+}
+
+/**
+ * A shop sign: a lit board with the business icon and two lines of text, drawn sharp (1536x256).
+ * lines: [name, owner line]; bg: board colour; iconName: icon from ui/icons.js.
+ */
+export function signTexture(lines, { bg = '#a47148', fg = null, iconName = null, border = '#1b1530', trim = null } = {}) {
+  const W = 1536, H = 256;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  const text = fg || (luminance(bg) > 0.55 ? '#1b1530' : '#ffffff');
+  const draw = () => {
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, W, H);
+    // board with a dark rim, a soft top light and an inner bevel
+    g.fillStyle = border; roundRect(g, 0, 0, W, H, 46); g.fill();
+    const grd = g.createLinearGradient(0, 12, 0, H - 12);
+    const base = new THREE.Color(bg);
+    grd.addColorStop(0, `#${base.clone().lerp(new THREE.Color('#ffffff'), 0.22).getHexString()}`);
+    grd.addColorStop(0.55, `#${base.getHexString()}`);
+    grd.addColorStop(1, `#${base.clone().lerp(new THREE.Color('#000000'), 0.18).getHexString()}`);
+    g.fillStyle = grd; roundRect(g, 12, 12, W - 24, H - 24, 36); g.fill();
+    g.lineWidth = 6; g.strokeStyle = trim || 'rgba(255,255,255,0.35)'; roundRect(g, 24, 24, W - 48, H - 48, 28); g.stroke();
+    // icon badge on the left
+    let x0 = 60;
+    if (iconName) {
+      const img = iconImage(iconName, 256);
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(150, H / 2, 92, 0, Math.PI * 2); g.fill();
+      g.lineWidth = 10; g.strokeStyle = border; g.stroke();
+      if (img.complete && img.naturalWidth) g.drawImage(img, 150 - 66, H / 2 - 66, 132, 132);
+      else img.addEventListener('load', () => { draw(); tex.needsUpdate = true; }, { once: true });
+      x0 = 262;
+    }
+    const cx = (x0 + W - 60) / 2, maxW = W - 60 - x0 - 30;
+    const [l1, l2] = lines;
+    // main line: big letters with an outline and a drop shadow
+    let fs = 118;
+    g.font = `${fs}px "Lilita One", "Arial Black", sans-serif`;
+    while (g.measureText(l1).width > maxW && fs > 40) { fs -= 4; g.font = `${fs}px "Lilita One", "Arial Black", sans-serif`; }
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const y1 = l2 ? H * 0.42 : H / 2 + 4;
+    g.lineJoin = 'round';
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillText(l1, cx + 5, y1 + 7);
+    if (text === '#ffffff') { g.lineWidth = 14; g.strokeStyle = border; g.strokeText(l1, cx, y1); }
+    g.fillStyle = text; g.fillText(l1, cx, y1);
+    if (l2) {
+      let f2 = 62;
+      g.font = `900 ${f2}px Nunito, "Segoe UI", sans-serif`;
+      while (g.measureText(l2).width > maxW && f2 > 22) { f2 -= 2; g.font = `900 ${f2}px Nunito, "Segoe UI", sans-serif`; }
+      g.globalAlpha = 0.92;
+      g.fillStyle = text; g.fillText(l2, cx, H * 0.77);
+      g.globalAlpha = 1;
+    }
+  };
+  draw();
+  return tex;
 }

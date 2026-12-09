@@ -6,6 +6,7 @@ import { ANIM } from '../render/character.js';
 
 const RADIUS = 0.38;
 const HEAD = 1.55;
+const STEP = 0.45; // low boxes (steps, the van floor) are walked onto instead of blocking
 
 export class Controller {
   constructor(input, camera) {
@@ -85,7 +86,7 @@ export class Controller {
       for (let iter = 0; iter < 3; iter++) {
         let moved = false;
         for (const c of cols) {
-          if (y >= c.h - 0.05) continue; // standing on top of it
+          if (y >= c.h - 0.05 || c.h - y <= STEP) continue; // standing on top of it, or a step we climb
           const cx = Math.max(c.x0, Math.min(x, c.x1)), cz = Math.max(c.z0, Math.min(z, c.z1));
           const dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
           if (d2 >= RADIUS * RADIUS) continue;
@@ -102,7 +103,7 @@ export class Controller {
     // floor: ground or the top of a box we're above
     let floor = ground(x, z);
     for (const c of colliders(x, z)) {
-      if (x > c.x0 - RADIUS * 0.6 && x < c.x1 + RADIUS * 0.6 && z > c.z0 - RADIUS * 0.6 && z < c.z1 + RADIUS * 0.6 && y >= c.h - 0.3 && c.h < 3.2) floor = Math.max(floor, c.h);
+      if (x > c.x0 - RADIUS * 0.6 && x < c.x1 + RADIUS * 0.6 && z > c.z0 - RADIUS * 0.6 && z < c.z1 + RADIUS * 0.6 && y >= c.h - STEP - 0.02 && c.h < 3.2) floor = Math.max(floor, c.h);
     }
     y += this.vy * dt;
     if (y <= floor) {
@@ -139,12 +140,12 @@ export class Controller {
   }
 }
 
-/** Ray vs boxes standing on the ground (y 0..h). Returns the nearest hit distance or null. */
+/** Ray vs boxes (y from y0, default the ground, up to h). Returns the nearest hit distance or null. */
 export function rayBoxes(origin, dir, maxDist, boxes) {
   let best = null;
   for (const b of boxes) {
     let t0 = 0, t1 = maxDist;
-    const lo = [b.x0, 0, b.z0], hi = [b.x1, b.h, b.z1];
+    const lo = [b.x0, b.y0 || 0, b.z0], hi = [b.x1, b.h, b.z1];
     const o = [origin.x, origin.y, origin.z], d = [dir.x, dir.y, dir.z];
     let ok = true;
     for (let i = 0; i < 3; i++) {

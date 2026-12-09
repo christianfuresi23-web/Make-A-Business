@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { NET_VERSION, BUSINESS_TYPES, DAY_START_MIN, DAY_END_MIN } from '../config.js';
 import { generateCity, collidersNear, groundY, insideBusiness, plotToWorld, BIZ } from '../sim/citygen.js';
-import { LOBBY, lobbyColliders } from '../sim/lobbylayout.js';
+import { LOBBY, lobbyColliders, lobbyCameraBoxes, insideVan } from '../sim/lobbylayout.js';
 import { CityView } from '../render/cityview.js';
 import { Character, npcAppearance, ANIM } from '../render/character.js';
 import { makeVan } from '../render/props.js';
@@ -14,6 +14,8 @@ import { Phone } from '../ui/phone.js';
 import { CustomerDialog, SummaryUI, PauseMenu } from '../ui/dialogs.js';
 import { Cutscene } from '../ui/cutscene.js';
 import { MapRenderer } from '../ui/maprender.js';
+import { BigMap } from '../ui/bigmap.js';
+import { icon } from '../ui/icons.js';
 import { h } from '../ui/dom.js';
 import { t, tPool, onLanguageChange } from '../i18n.js';
 import { formatMoney, angleLerp, clamp } from '../util.js';
@@ -24,7 +26,9 @@ const NPC_VIEW = 115;
 const OUTLINE_DIST = 26;
 const TAG_DIST = 38;
 const MONEY_PARAMS = new Set(['v', 'p', 'c']);
-const LOBBY_CEILING = 6.4;
+const LOBBY_CEILING = 7.2;
+const ease3 = (k) => 1 - Math.pow(1 - k, 3);
+const easeIn = (k) => k * k;
 const tmpV = new THREE.Vector3();
 
 function hashStr(s) { let x = 7; for (const ch of String(s)) x = (x * 31 + ch.charCodeAt(0)) | 0; return Math.abs(x); }
@@ -80,6 +84,10 @@ export class GameClient {
     this.ride = null;
     this.jailT = 0;
     this.pendingElimination = false;
+    this.elimReason = null;
+    this.pendingReport = null;
+    this.pickup = null;
+    this.vanSent = null;
     this.music = null;
     this.boardT = 0;
     this.unlockAt = 0;
@@ -94,10 +102,11 @@ export class GameClient {
     this.ui.append(this.tagsEl);
     this.hud = new Hud(this);
     this.lobbyUI = new LobbyUI(this);
+    this.bigMap = new BigMap(this);
     this.dialog = new CustomerDialog(this);
     this.phone = new Phone(this);
     this.letterbox = h('div.overlay.clear.letterbox.hidden');
-    this.lockHint = h('div.lockhint.hidden', `🖱️ ${t('lobby.clickToLook')}`);
+    this.lockHint = h('div.lockhint.hidden', icon('mouse'), ' ', t('lobby.clickToLook'));
     this.fadeEl = h('div.fade');
     this.ui.append(this.letterbox, this.lockHint, this.fadeEl);
     this.summary = new SummaryUI(this);
@@ -110,6 +119,7 @@ export class GameClient {
     this.lobby = app.lobbyView;
     this.lobby.resetVan();
     this.lobbyCols = lobbyColliders();
+    this.lobbyCamBoxes = [...this.lobbyCols, ...lobbyCameraBoxes()];
     this.ctrl = new Controller(this.input, this.engine.camera);
     this.me = new Character(app.profile.appearance, { outline: true });
     this.me.root.visible = false;
@@ -324,7 +334,8 @@ export class GameClient {
     const changed = m.scene !== this.myScene;
     this.myScene = m.scene;
     if (m.scene === 'city' && this.ride) this.endRide();
-    if (changed) { this.phone.close(); this.dialog.close(); this.stopHold(); }
+    if (m.scene === 'lobby' && this.pickup) this.endPickup();
+    if (changed) { this.phone.close(); this.dialog.close(); this.bigMap.close(); this.stopHold(); }
     this.lastSent = '';
     this.refreshView();
   }
@@ -348,16 +359,18 @@ export class GameClient {
 
   toast(text, kind = 'info') { this.hud.toast(text, kind); }
 
+  /** The day is over: the report is shown in the lobby after the van has picked us up (or after the forest). */
   onSummary(m) {
     this.phone.close();
     this.dialog.close();
+    this.bigMap.close();
     this.lobbyUI.closeSide();
     this.stopHold();
-    this.summary.show(m);
-    this.pause.hide();
-    this.pendingElimination = !!m.bankrupt;
-    this.input.unlock();
-    this.audio.play(m.bankrupt ? 'error' : 'bell');
+    if (this.pause.open) this.pause.hide();
+    this.pendingReport = m;
+    this.pendingElimination = !!m.reason;
+    this.elimReason = m.reason || null;
+    this.audio.play(m.reason ? 'error' : 'bell');
   }
 
   startElimination() {
@@ -365,15 +378,23 @@ export class GameClient {
     this.summary.hide();
     this.phone.close();
     this.endRide();
-    this.cutscene.start();
+    this.endPickup();
+    this.cutscene.start(this.elimReason || 'bankrupt');
   }
+
+  /** After "become a new businessman" in the forest: back in the lobby, show how the day went. */
+  afterNewBusiness() {
+    if (this.pendingReport) { const r = this.pendingReport; this.pendingReport = null; setTimeout(() => { if (!this.destroyed) this.summary.show(r); }, 600); }
+  }
+
+  onSummaryClosed() { this.relock(); }
 
   onJail(m) {
     this.phone.close();
     this.dialog.close();
     this.stopHold();
     this.jailT = 5;
-    this.hud.bigText(`🚓 ${t('jail.title')}`, m.days > 0 ? t('hud.jailed', { d: m.until }) : '', 5000);
+    this.hud.bigText(['police', t('jail.title')], m.days > 0 ? t('hud.jailed', { d: m.until }) : '', 5000);
     this.fadeIn(0.9);
   }
 
@@ -387,15 +408,17 @@ export class GameClient {
       this.endRide();
       this.summary.hide();
       const b = this.myBiz();
-      if (b) this.hud.bigText(`☀️ ${t('hud.day', { d: st.day })}`, `${BUSINESS_TYPES[b.type].icon} ${t(`biz.${b.type}`)}`, 3000);
+      if (b) this.hud.bigText(['sun', t('hud.day', { d: st.day })], [BUSINESS_TYPES[b.type].icon, t(`biz.${b.type}`)], 3000);
     }
-    if (cur === 'summary') { this.dialog.close(); this.stopHold(); }
+    if (cur === 'pickup') { this.dialog.close(); this.stopHold(); this.startPickup(); }
     if (cur === 'lobby') {
       this.endRide();
+      this.endPickup();
       this.lobby.resetVan();
+      this.vanSent = null;
       if (this.pendingElimination && !this.cutscene.active) this.startElimination();
-      else this.summary.hide();
-      if (prev) this.hud.bigText(`🌅 ${t('hud.day', { d: st.day })}`, t('lobby.nextDay', { d: st.day }), 2600);
+      else if (this.pendingReport && prev) { const r = this.pendingReport; this.pendingReport = null; this.summary.show(r); }
+      if (prev && !this.cutscene.active) this.hud.bigText(['sunrise', t('hud.day', { d: st.day })], t('lobby.nextDay', { d: st.day }), 2600);
     }
   }
 
@@ -410,20 +433,22 @@ export class GameClient {
     let v = this.myScene;
     if (this.cutscene.active) v = 'forest';
     else if (this.ride) v = this.ride.stage;
+    else if (this.pickup) v = 'city';
     if (v !== this.view) {
       const prev = this.view;
       this.view = v;
       this.lobby.root.visible = v === 'lobby';
       if (this.cityView) this.cityView.root.visible = v === 'city';
-      if (v === 'lobby') { this.engine.setPreset('lobby'); this.engine.setFog(70, 240); }
-      if (prev && v !== 'forest' && prev !== 'forest' && !this.ride) this.fadeIn(0.6);
+      if (v === 'lobby') { this.engine.setPreset('lobby'); this.engine.setFog(30, 120); }
+      this.engine.setPost(v === 'lobby');
+      if (prev && v !== 'forest' && prev !== 'forest' && !this.ride && !this.pickup) this.fadeIn(0.6);
     }
-    const play = (v === 'lobby' || v === 'city') && !this.ride;
+    const play = (v === 'lobby' || v === 'city') && !this.ride && !this.pickup;
     this.hud.setVisible(play);
     this.hud.el.classList.toggle('in-lobby', v === 'lobby');
     this.lobbyUI.setVisible(play && v === 'lobby');
     this.tagsEl.classList.toggle('hidden', !play);
-    if (!play) { this.phone.close(); this.hud.setPrompts([], null); }
+    if (!play) { this.phone.close(); this.bigMap.close(); this.hud.setPrompts([], null); }
   }
 
   fade(opacity, sec = 0) {
@@ -446,7 +471,7 @@ export class GameClient {
     this.dialog.close();
     this.lobbyUI.closeSide();
     this.stopHold();
-    this.ride = { stage: 'lobby', t: 0, t2: 0, depart: 0, fading: false };
+    this.ride = { stage: 'lobby', t: 0, t2: 0, depart: 0, fading: false, t0: performance.now() };
     this.me.root.visible = false;
     this.letterbox.classList.remove('hidden');
     this.audio.play('go');
@@ -457,18 +482,19 @@ export class GameClient {
 
   updateRide(dt) {
     const r = this.ride, cam = this.engine.camera;
-    r.t += dt;
+    // cinematics follow the real clock (the host's phases do), even when the frame rate is low
+    r.t = (performance.now() - r.t0) / 1000;
     if (r.stage === 'lobby') {
       r.depart = Math.min(1, r.t / 2.8);
       const v = this.lobby.van.position;
-      cam.position.set(1.5, 3.3, 10.8);
-      cam.lookAt(v.x, 1.3, v.z + 1.5);
+      cam.position.set(2.6, 3.4, 4.2);
+      cam.lookAt(v.x, 1.4, v.z + 1.5);
       this.engine.follow(0, 0, 0);
       if (r.t > 2.3 && !r.fading) { r.fading = true; this.fade(1, 0.45); }
       if (r.t >= 2.85) this.rideToCity();
       return;
     }
-    r.t2 += dt;
+    r.t2 = (performance.now() - r.c0) / 1000;
     const k = ease(Math.min(1, r.t2 / 3.4));
     const x = r.ax + (r.bx - r.ax) * k, z = r.az + (r.bz - r.az) * k;
     const van = this.rideVan;
@@ -487,6 +513,7 @@ export class GameClient {
     const r = this.ride;
     r.stage = 'city';
     r.t2 = 0;
+    r.c0 = performance.now();
     const b = this.myBiz();
     const plot = this.city.plots[b ? b.plot : 0];
     // the van comes down the road in front of the shop (near lane, plot-local z = 15)
@@ -496,7 +523,7 @@ export class GameClient {
     this.rideVan.visible = true;
     this.refreshView();
     this.fade(0, 0.6);
-    this.hud.bigText(`🚐 ${t('ride.title')}`, b ? `${BUSINESS_TYPES[b.type].icon} ${t(`biz.${b.type}`)}` : '', 0);
+    this.hud.bigText(['van', t('ride.title')], b ? [BUSINESS_TYPES[b.type].icon, t(`biz.${b.type}`)] : '', 0);
   }
 
   endRide() {
@@ -508,6 +535,88 @@ export class GameClient {
     this.ctrl.snapCamera = true;
     this.refreshView();
     this.fadeIn(0.5);
+  }
+
+  // ------------------------------------------------------------------ 20:00: the van picks us up in front of the shop
+  startPickup() {
+    if (this.pickup) return;
+    this.phone.close(); this.dialog.close(); this.bigMap.close(); this.lobbyUI.closeSide(); this.stopHold();
+    if (this.pause.open) this.pause.hide();
+    const plotIdx = this.pendingReport?.plot ?? this.myBiz()?.plot;
+    const out = !!this.pendingReport?.reason;
+    this.input.unlock();
+    if (plotIdx == null || this.myScene !== 'city' || !this.city || !this.rideVan) {
+      // nothing to show (no shop): just fade to black and wait for the lobby
+      this.pickup = { simple: true, t: 0 };
+      this.fade(1, 0.8);
+      this.refreshView();
+      return;
+    }
+    const plot = this.city.plots[plotIdx];
+    const P = (x, z) => plotToWorld(plot, x, z);
+    this.pickup = { t: 0, t0: performance.now(), plot, P, out, ready: false, door: 0, walk: 0, hidden: false, ry: plot.rot - Math.PI / 2 };
+    this.letterbox.classList.remove('hidden');
+    this.fade(1, 0.3);
+    this.refreshView();
+  }
+
+  updatePickup(dt) {
+    const pk = this.pickup, cam = this.engine.camera;
+    pk.t = pk.t0 ? (performance.now() - pk.t0) / 1000 : pk.t + dt;
+    if (pk.simple) return;
+    const { P } = pk, T = pk.t;
+    const van = this.rideVan;
+    if (!pk.ready && T >= 0.32) {
+      // behind the black screen: the player waits in front of the shop, the van appears down the road
+      pk.ready = true;
+      van.visible = true;
+      this.me.root.visible = true;
+      this.fade(0, 0.5);
+      this.hud.bigText(['moon', t('pickup.title')], pk.out ? t('pickup.forest') : t('pickup.sub'), 0);
+      this.audio.play('engine');
+    }
+    if (!pk.ready) return;
+    // van: drives in and stops with its sliding door facing the shop, waits, then leaves
+    let vx;
+    if (T < 3.3) vx = 40 + (0.6 - 40) * ease3(Math.min(1, (T - 0.32) / 2.98));
+    else if (T < 6.2) vx = 0.6;
+    else vx = 0.6 - 42 * easeIn(Math.min(1, (T - 6.2) / 1.8));
+    const [wx, wz] = P(vx, 14.6);
+    van.position.set(wx, 0, wz);
+    van.rotation.y = pk.ry;
+    const rolling = T < 3.3 || T > 6.2;
+    for (const w of van.userData.wheels || []) w.rotation.x += dt * (rolling ? 10 : 0);
+    // the sliding door opens, the player walks in, the door closes
+    const want = T > 3.3 && T < 5.7 ? 1 : 0;
+    pk.door += (want - pk.door) * Math.min(1, dt * 6);
+    if (van.userData.door) van.userData.door.position.z = van.userData.doorZ - pk.door * 1.55;
+    const k = Math.min(1, Math.max(0, (T - 3.7) / 1.7));
+    const [ax, az] = P(0, 8.2), [bx, bz] = P(0, 13.2);
+    const me = this.me.root;
+    me.position.set(ax + (bx - ax) * k, 0.12, az + (bz - az) * k);
+    me.rotation.y = Math.atan2(bx - ax, bz - az);
+    this.me.update(dt, k > 0 && k < 1 ? ANIM.walk : ANIM.idle);
+    if (k >= 1 && !pk.hidden) { pk.hidden = true; me.visible = false; this.audio.play('door'); }
+    if (T > 7.2 && !pk.fading) { pk.fading = true; this.fade(1, 0.5); }
+    // camera on the pavement, looking at the shop door and the road
+    const [cx, cz] = P(-8.5, 11.6), [lx, lz] = P(1.2, 8.6);
+    cam.position.set(cx, 3.3, cz);
+    cam.lookAt(lx, 2.0, lz);
+    this.engine.follow(lx, 0, lz);
+  }
+
+  endPickup() {
+    if (!this.pickup) return;
+    this.pickup = null;
+    if (this.rideVan) {
+      this.rideVan.visible = false;
+      if (this.rideVan.userData.door) this.rideVan.userData.door.position.z = this.rideVan.userData.doorZ;
+    }
+    this.letterbox.classList.add('hidden');
+    this.hud.hideBig();
+    this.ctrl.snapCamera = true;
+    this.refreshView();
+    this.fadeIn(0.6);
   }
 
   // ------------------------------------------------------------------ helpers used by the UI modules
@@ -530,7 +639,7 @@ export class GameClient {
   }
 
   isFrozen() {
-    return this.dialog.open || this.pause.open || this.summary.open || this.lobbyUI.open || this.inVan
+    return this.dialog.open || this.pause.open || this.summary.open || this.lobbyUI.open || !!this.pickup
       || this.cutscene.choosing || !!this.mine?.jail || this.jailT > 0 || (!!this.mine?.eliminated && this.myScene === 'city');
   }
 
@@ -589,7 +698,7 @@ export class GameClient {
     this.hud.lastKey = ''; this.hud.hk = null; this.hud.extraKey = null; this.hud.wk = null;
     this.lobbyUI.key = '';
     if (this.phone.open) this.phone.render();
-    this.lockHint.textContent = `🖱️ ${t('lobby.clickToLook')}`;
+    this.lockHint.replaceChildren(icon('mouse'), ' ', t('lobby.clickToLook'));
   }
 
   cityColliders(x, z, r) {
@@ -602,6 +711,12 @@ export class GameClient {
   doorBox(plot) {
     const a = plotToWorld(plot, -BIZ.doorHalf, BIZ.z1 - 0.2), b = plotToWorld(plot, BIZ.doorHalf, BIZ.z1 + 0.2);
     return { x0: Math.min(a[0], b[0]), z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), z1: Math.max(a[1], b[1]), h: BIZ.wallH };
+  }
+
+  /** Camera-only: the ceiling of a shop, so the camera stays inside under the roof. */
+  ceilingBox(plot) {
+    const a = plotToWorld(plot, BIZ.x0, BIZ.z0), b = plotToWorld(plot, BIZ.x1, BIZ.z1);
+    return { x0: Math.min(a[0], b[0]), z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), z1: Math.max(a[1], b[1]), y0: BIZ.wallH - 0.45, h: BIZ.wallH + 4 };
   }
 
   plotAt(x, z) {
@@ -619,7 +734,8 @@ export class GameClient {
     if (this.cutscene.active) {
       this.cutscene.update(dt);
     } else {
-      if (this.ride) this.updateRide(dt);
+      if (this.pickup) this.updatePickup(dt);
+      else if (this.ride) this.updateRide(dt);
       else this.updatePlayer(dt);
       this.updateEntities(dt);
       this.updateWorld(dt);
@@ -628,21 +744,26 @@ export class GameClient {
     }
     if (this.jailT > 0) this.jailT -= dt;
     this.dialog.update();
+    this.bigMap.update(dt);
     this.phone.tick(dt);
     if (this.view === 'city' || this.view === 'lobby') this.hud.update(dt);
     if (this.view === 'lobby' && !this.ride) this.lobbyUI.update();
     this.boardT -= dt;
     if (this.boardT <= 0) { this.boardT = 0.5; this.updateBoard(); }
     this.updateMusic();
-    const wantLock = !this.anyUiOpen() && !this.ride && (this.view === 'lobby' || this.view === 'city');
+    const wantLock = !this.anyUiOpen() && !this.ride && !this.pickup && (this.view === 'lobby' || this.view === 'city');
     this.input.wantLock = wantLock;
     this.lockHint.classList.toggle('hidden', !wantLock || this.input.locked);
   }
 
   handleKeys() {
     const inp = this.input;
+    if (inp.hit('KeyM') && this.myScene === 'city' && this.view === 'city' && !this.ride && !this.pickup && !this.cutscene.active && !this.dialog.open && !this.pause.open && !this.summary.open) {
+      this.bigMap.toggle();
+    }
     if (inp.hit('Escape') && performance.now() - this.unlockAt > 300) {
       if (this.dialog.open) { /* the dialog closes itself */ }
+      else if (this.bigMap.open) this.bigMap.close();
       else if (this.phone.open) this.phone.close();
       else if (this.lobbyUI.open) this.lobbyUI.closeSide();
       else if (this.pause.open) this.pause.hide();
@@ -655,7 +776,7 @@ export class GameClient {
   }
 
   canPause() {
-    return !this.cutscene.active && !this.cutscene.choosing && !this.summary.open && !this.ride && (this.view === 'lobby' || this.view === 'city');
+    return !this.cutscene.active && !this.cutscene.choosing && !this.summary.open && !this.ride && !this.pickup && (this.view === 'lobby' || this.view === 'city');
   }
 
   canPhone() {
@@ -686,11 +807,18 @@ export class GameClient {
     if (ctrl.jumped) { ctrl.jumped = false; this.audio.play('jump'); }
     ctrl.landed = false;
     if (!moving && ctrl.grounded && (me?.channel || this.dialog.open)) ctrl.anim = ANIM.interact;
-    if (this.inVan) ctrl.anim = ANIM.idle;
+    // the lobby van: walking in or out of it is how you get on board
+    if (!inCity && st?.phase === 'lobby' && me && !me.eliminated) {
+      const inside = insideVan(ctrl.pos.x, ctrl.pos.y, ctrl.pos.z);
+      if (inside !== this.vanSent) { this.vanSent = inside; this.action('van', { in: inside }); }
+    }
     this.insidePlot = inCity && this.city ? this.plotAt(ctrl.pos.x, ctrl.pos.z) : null;
-    const camBoxes = inCity ? this.cityColliders(ctrl.pos.x, ctrl.pos.z, ctrl.dist + 2) : this.lobbyCols;
-    // inside a shop the camera stays inside too (the open door counts as a wall for the camera)
-    if (this.insidePlot != null) camBoxes.push(this.doorBox(this.city.plots[this.insidePlot]));
+    const camBoxes = inCity ? this.cityColliders(ctrl.pos.x, ctrl.pos.z, ctrl.dist + 2) : this.lobbyCamBoxes;
+    // inside a shop the camera stays inside too (the open door counts as a wall for the camera) and under the ceiling
+    if (this.insidePlot != null) {
+      const plot = this.city.plots[this.insidePlot];
+      camBoxes.push(this.doorBox(plot), this.ceilingBox(plot));
+    }
     ctrl.updateCamera(dt, (o, d, max) => rayBoxes(o, d, max, camBoxes));
     const cam = this.engine.camera;
     if (!inCity && cam.position.y > LOBBY_CEILING) { cam.position.y = LOBBY_CEILING; cam.lookAt(ctrl.camLook); }
@@ -698,7 +826,7 @@ export class GameClient {
     this.me.root.rotation.y = ctrl.ry;
     this.me.update(dt, ctrl.anim);
     // hide our own body when the camera is squeezed against it (small rooms, behind the counter)
-    this.me.root.visible = this.view === this.myScene && !ctrl.first && !this.inVan && ctrl.camDist > 1.2;
+    this.me.root.visible = this.view === this.myScene && !ctrl.first && ctrl.camDist > 1.2;
     this.sendPosition(dt);
   }
 
@@ -719,7 +847,7 @@ export class GameClient {
     const view = this.view, cam = this.engine.camera.position;
     const k = 1 - Math.exp(-12 * dt);
     for (const e of this.players.values()) {
-      const show = e.present && !e.inVan && ((e.inCity && view === 'city') || (!e.inCity && view === 'lobby'));
+      const show = e.present && ((e.inCity && view === 'city') || (!e.inCity && view === 'lobby'));
       e.ch.root.visible = show;
       if (!show) continue;
       e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; e.z += (e.tz - e.z) * k;
@@ -759,10 +887,11 @@ export class GameClient {
       const dark = this.engine.setClock(this.clock);
       const q = this.engine.quality;
       this.engine.setFog(q === 'low' ? 60 : 90, q === 'low' ? 260 : q === 'high' ? 520 : 380);
-      this.cityView.update(dt, { dark, player: this.ride ? null : this.ctrl.pos, insidePlot: this.ride ? null : this.insidePlot });
-      if (!this.ride) this.engine.follow(this.ctrl.pos.x, this.ctrl.pos.y, this.ctrl.pos.z);
+      const cine = this.ride || this.pickup;
+      this.cityView.update(dt, { dark, player: cine ? null : this.ctrl.pos, insidePlot: cine ? null : this.insidePlot, beacons: !this.pickup });
+      if (!cine) this.engine.follow(this.ctrl.pos.x, this.ctrl.pos.y, this.ctrl.pos.z);
     } else if (this.view === 'lobby') {
-      this.lobby.update(dt, { nearVan: this.nearVan || this.inVan, depart: this.ride ? this.ride.depart : 0 });
+      this.lobby.update(dt, { depart: this.ride ? this.ride.depart : 0 });
       if (!this.ride) this.engine.follow(0, 0, 0);
     }
   }
@@ -770,7 +899,7 @@ export class GameClient {
   updateMusic() {
     let m = 'off';
     if (this.view === 'lobby') m = 'day';
-    else if (this.view === 'city') m = this.phase === 'summary' || this.clock >= 18.5 * 60 ? 'night' : 'day';
+    else if (this.view === 'city') m = this.phase === 'pickup' || this.clock >= 18.5 * 60 ? 'night' : 'day';
     if (this.cutscene.active || this.cutscene.choosing) m = 'off';
     if (m !== this.music) { this.music = m; this.audio.setMusic(m); }
   }
@@ -779,7 +908,8 @@ export class GameClient {
     const cam = this.engine.camera;
     const W = innerWidth, H = innerHeight;
     for (const e of this.players.values()) {
-      let show = e.ch.root.visible;
+      // people already sitting in the lobby van don't need a label (the list shows who is in)
+      let show = e.ch.root.visible && !(e.inVan && this.view === 'lobby');
       if (show) {
         tmpV.set(e.x, e.y + 2.45, e.z);
         if (tmpV.distanceTo(cam.position) > TAG_DIST) show = false;
@@ -793,8 +923,12 @@ export class GameClient {
         }
       }
       if (show) {
-        const text = `${e.icon ? `${e.icon} ` : ''}${e.name}${e.bot ? ' 🤖' : ''}${e.wanted ? ` ${'⭐'.repeat(e.wanted)}` : ''}`;
-        if (text !== e.tagText) { e.tagText = text; e.tag.textContent = text; }
+        const text = `${e.icon}|${e.name}|${e.bot}|${e.wanted}`;
+        if (text !== e.tagText) {
+          e.tagText = text;
+          e.tag.replaceChildren(...[e.icon ? icon(e.icon) : null, ` ${e.name} `, e.bot ? icon('bot') : null,
+            ...Array.from({ length: e.wanted || 0 }, () => icon('wanted'))].filter(Boolean));
+        }
       }
       if (show !== e.tagShown) { e.tagShown = show; e.tag.style.display = show ? '' : 'none'; }
     }
@@ -824,13 +958,8 @@ export class GameClient {
 
     if (free && this.view === 'lobby') {
       const d = (x, z) => Math.hypot(pos.x - x, pos.z - z);
-      if (this.inVan) eAct = { text: t('prompt.leaveVan'), run: () => this.action('van', { in: false }) };
-      else if (d(LOBBY.wardrobe.x, LOBBY.wardrobe.z) < 3.2) eAct = { text: t('prompt.wardrobe'), run: () => this.openSide('wardrobe') };
-      else if (d(LOBBY.shop.x, LOBBY.shop.z) < 3.2) eAct = { text: t('prompt.shop'), run: () => this.openSide('shop') };
-      else if (d(LOBBY.vanDoor[0], LOBBY.vanDoor[1]) < 3.4 && st.phase === 'lobby') {
-        this.nearVan = true;
-        if (!me.eliminated) eAct = { text: t('prompt.van'), run: () => this.action('van', { in: true }) };
-      }
+      if (d(LOBBY.wardrobe.x, LOBBY.wardrobe.z) < 3.4) eAct = { text: t('prompt.wardrobe'), icon: 'hanger', run: () => this.openSide('wardrobe') };
+      else if (d(LOBBY.shop.x, LOBBY.shop.z) < 3.4) eAct = { text: t('prompt.shop'), icon: 'vending', run: () => this.openSide('shop') };
     }
 
     if (free && this.view === 'city' && st.phase === 'day' && !me.jail && !me.eliminated && this.jailT <= 0) {
@@ -872,7 +1001,7 @@ export class GameClient {
         const [qx, qz] = plotToWorld(plot, ...BIZ.queue[0]);
         const [rx, rz] = plotToWorld(plot, ...BIZ.register);
         if (!fAct && Math.hypot(pos.x - qx, pos.z - qz) < 4.2) {
-          if (!b.ownerOnline || (b.pausedUntil || 0) >= day) infos.push(`🔒 ${t('prompt.shopClosed')}`);
+          if (!b.ownerOnline || (b.pausedUntil || 0) >= day) infos.push({ icon: 'lock', text: t('prompt.shopClosed') });
           else if (!(me.boughtFrom || []).includes(b.id)) {
             fAct = { text: t('prompt.buy', { b: t(`biz.${b.type}`), p: formatMoney(b.price) }), run: () => this.action('buyFrom', { biz: b.id }) };
           }
@@ -882,7 +1011,7 @@ export class GameClient {
           else if (surveil) infos.push(t('prompt.paused', { d: myB.pausedUntil }));
           else if (!b.robbing) {
             eAct = { text: t('prompt.rob'), hold: { kind: 'rob', target: b.id } };
-            if (b.guard) infos.push(`💂 ${t('prompt.guarded')}`);
+            if (b.guard) infos.push({ icon: 'guard', text: t('prompt.guarded') });
           }
         }
       }
@@ -909,15 +1038,15 @@ export class GameClient {
     if (this.holding && (!inp.isDown('KeyE') || !free || !this.holdValid(pos))) this.stopHold();
 
     const prompts = [];
-    if (eAct) prompts.push({ key: 'E', text: eAct.text });
-    if (fAct) prompts.push({ key: 'F', text: fAct.text });
-    for (const s of infos) prompts.push({ key: null, text: s });
+    if (eAct) prompts.push({ key: 'E', text: eAct.text, icon: eAct.icon || null });
+    if (fAct) prompts.push({ key: 'F', text: fAct.text, icon: fAct.icon || null });
+    for (const s of infos) prompts.push(typeof s === 'string' ? { key: null, text: s } : { key: null, text: s.text, icon: s.icon });
     let progress = null;
     const ch = me?.channel;
     if (ch) {
       if (!this.chLocal || this.chLocal.t !== ch.t || this.chLocal.kind !== ch.kind) this.chLocal = { t: ch.t, kind: ch.kind, at: performance.now() };
       progress = clamp((ch.t + (performance.now() - this.chLocal.at) / 1000) / ch.total, 0, 1);
-      if (ch.kind === 'hack' && !this.holding) prompts.unshift({ key: null, text: `💻 ${t('jobs.hacking')}` });
+      if (ch.kind === 'hack' && !this.holding) prompts.unshift({ key: null, text: t('jobs.hacking'), icon: 'hacking' });
     } else this.chLocal = null;
     if (this.view === 'lobby' || this.view === 'city') this.hud.setPrompts(prompts, progress);
   }

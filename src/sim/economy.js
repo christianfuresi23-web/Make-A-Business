@@ -1,7 +1,7 @@
 // Pure economy rules (unit tested). No randomness inside unless a rand() is passed in.
 import {
   BUSINESS_TYPES, LEVELS, DECOR, REVIEW_WINDOW, BILL_PERIOD_DAYS, GUARD_COST_PER_DAY,
-  ROBBERY_SHARE, HACK_PACKAGES, HACK_CLIENTS, PRICE_MIN, PRICE_MAX,
+  ROBBERY_SHARE, HACK_PACKAGES, HACK_CLIENTS, PRICE_MIN, PRICE_MAX, QUOTA, SCORE,
 } from '../config.js';
 import { clamp } from '../util.js';
 
@@ -202,4 +202,23 @@ export function netWorth(player, biz) {
     w += decorSum(biz, 'cost') * 0.5;
   }
   return Math.round(w);
+}
+
+/** The minimum a business must earn on `day`: $150 on day 1, +$40 a day, never more than $600. */
+export function quotaFor(day) {
+  return Math.min(QUOTA.max, QUOTA.base + QUOTA.perDay * Math.max(0, day - 1));
+}
+
+/** What counts for the quota: sales and side jobs, minus what thieves took from the register. */
+export function dayEarnings(today) {
+  return Math.max(0, Math.round((today?.sales || 0) + (today?.crime || 0) - (today?.stolen || 0)));
+}
+
+/**
+ * Leaderboard points from money, stars and gold tokens. Stars only count fully after a few reviews.
+ * Day board: money = earned today, stars = today's reviews. Overall: money = balance, stars = rating.
+ */
+export function scoreOf({ money = 0, stars = null, nStars = 0, tokens = 0 }) {
+  const starPts = stars == null ? 0 : stars * SCORE.perStar * Math.min(1, nStars / SCORE.fullStarsAt);
+  return Math.round(Math.max(0, money) * SCORE.perDollar + starPts + tokens * SCORE.perToken);
 }

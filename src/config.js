@@ -1,7 +1,7 @@
 // Game data and balance. Every number that shapes the economy lives here so it can be tuned in one place.
 
-export const GAME_VERSION = '0.1.0';
-export const NET_VERSION = 1;
+export const GAME_VERSION = '0.2.0';
+export const NET_VERSION = 2;
 export const MAX_PLAYERS = 10;
 export const MAX_SLOTS = 3;
 export const DEFAULT_BOTS = 3;
@@ -14,9 +14,15 @@ export const BILL_PERIOD_DAYS = 5; // rent, products and cashier are paid every 
 export const GUARD_COST_PER_DAY = 300;
 export const ALARM_COST = 500;
 export const TOKENS_PER_BUSINESSMAN = 10;
-export const VAN_COUNTDOWN = 10;
+export const VAN_COUNTDOWN = 5; // starts when every player in the lobby is inside the van
 export const RIDE_SECONDS = 6;
-export const SUMMARY_SECONDS = 25;
+export const PICKUP_SECONDS = 8; // at 20:00 the van picks everyone up in front of their shop
+
+// Daily quota: every business must earn at least this much each day (sales + side jobs - what was stolen).
+// Missing it means game over. Days the business is closed by the police don't count.
+export const QUOTA = { base: 150, perDay: 40, max: 600, lateStartMin: 10 * 60 };
+// Leaderboard points: money, reviews and gold tokens.
+export const SCORE = { perDollar: 0.1, perStar: 20, perToken: 5, fullStarsAt: 3 };
 export const REVIEW_WINDOW = 30; // rating = average of the last N reviews
 export const ROBBERY_SHARE = 0.5; // a thief steals 50% of the register
 export const MAX_ROBBERIES_PER_BUSINESS_PER_DAY = 1;
@@ -26,18 +32,18 @@ export const PRICE_MAX = 2.0;
 // Each business type. price = base price per customer, demand = customers per day
 // at rating 4.0 and level 1 with no rivals. rent/products/cashier are paid every BILL_PERIOD_DAYS.
 export const BUSINESS_TYPES = {
-  carwash:   { icon: '🚗', color: '#3aa7ff', price: 30,  demand: 14, rent: 250, products: 120, cashier: 400, kind: 'shop', buff: 'shine' },
-  telephony: { icon: '📱', color: '#7b61ff', price: 45,  demand: 10, rent: 300, products: 200, cashier: 450, kind: 'shop', buff: 'radar' },
-  computer:  { icon: '💻', color: '#2ec4b6', price: 60,  demand: 8,  rent: 350, products: 250, cashier: 450, kind: 'shop', buff: 'gamingpc' },
-  hacking:   { icon: '🕶️', color: '#39ff6a', price: 0,   demand: 0,  rent: 200, products: 100, cashier: 0,   kind: 'hacker', illegal: true, buff: 'cleanrecord' },
-  cyber:     { icon: '🛡️', color: '#00b4d8', price: 80,  demand: 6,  rent: 400, products: 100, cashier: 500, kind: 'shop', buff: 'antivirus' },
-  cardealer: { icon: '🚙', color: '#ff7a1a', price: 120, demand: 4,  rent: 500, products: 300, cashier: 500, kind: 'shop', buff: 'usedcar' },
-  thief:     { icon: '🦹', color: '#6b6b7b', price: 0,   demand: 0,  rent: 150, products: 0,   cashier: 0,   kind: 'thief', illegal: true, buff: 'lockpick' },
-  farmer:    { icon: '🌽', color: '#e63946', price: 20,  demand: 20, rent: 150, products: 150, cashier: 350, kind: 'shop', buff: 'healthyfood' },
-  lawyer:    { icon: '⚖️', color: '#8d6e63', price: 90,  demand: 5,  rent: 400, products: 80,  cashier: 500, kind: 'shop', buff: 'legal' },
-  beauty:    { icon: '💅', color: '#ff6fb5', price: 40,  demand: 11, rent: 300, products: 150, cashier: 500, kind: 'shop', buff: 'charm' },
-  gym:       { icon: '🏋️', color: '#ffbe0b', price: 35,  demand: 13, rent: 350, products: 120, cashier: 450, kind: 'shop', buff: 'fitness' },
-  scam:      { icon: '☎️', color: '#9e9e9e', price: 70,  demand: 9,  rent: 250, products: 80,  cashier: 400, kind: 'shop', illegal: true, buff: 'contacts' },
+  carwash:   { icon: 'carwash', color: '#3aa7ff', price: 30,  demand: 14, rent: 250, products: 120, cashier: 400, kind: 'shop', buff: 'shine' },
+  telephony: { icon: 'telephony', color: '#7b61ff', price: 45,  demand: 10, rent: 300, products: 200, cashier: 450, kind: 'shop', buff: 'radar' },
+  computer:  { icon: 'computer', color: '#2ec4b6', price: 60,  demand: 8,  rent: 350, products: 250, cashier: 450, kind: 'shop', buff: 'gamingpc' },
+  hacking:   { icon: 'hacking', color: '#39ff6a', price: 0,   demand: 0,  rent: 200, products: 100, cashier: 0,   kind: 'hacker', illegal: true, buff: 'cleanrecord' },
+  cyber:     { icon: 'cyber', color: '#00b4d8', price: 80,  demand: 6,  rent: 400, products: 100, cashier: 500, kind: 'shop', buff: 'antivirus' },
+  cardealer: { icon: 'cardealer', color: '#ff7a1a', price: 120, demand: 4,  rent: 500, products: 300, cashier: 500, kind: 'shop', buff: 'usedcar' },
+  thief:     { icon: 'thief', color: '#6b6b7b', price: 0,   demand: 0,  rent: 150, products: 0,   cashier: 0,   kind: 'thief', illegal: true, buff: 'lockpick' },
+  farmer:    { icon: 'farmer', color: '#e63946', price: 20,  demand: 20, rent: 150, products: 150, cashier: 350, kind: 'shop', buff: 'healthyfood' },
+  lawyer:    { icon: 'lawyer', color: '#8d6e63', price: 90,  demand: 5,  rent: 400, products: 80,  cashier: 500, kind: 'shop', buff: 'legal' },
+  beauty:    { icon: 'beauty', color: '#ff6fb5', price: 40,  demand: 11, rent: 300, products: 150, cashier: 500, kind: 'shop', buff: 'charm' },
+  gym:       { icon: 'gym', color: '#ffbe0b', price: 35,  demand: 13, rent: 350, products: 120, cashier: 450, kind: 'shop', buff: 'fitness' },
+  scam:      { icon: 'scam', color: '#9e9e9e', price: 70,  demand: 9,  rent: 250, products: 80,  cashier: 400, kind: 'shop', illegal: true, buff: 'contacts' },
 };
 export const BUSINESS_IDS = Object.keys(BUSINESS_TYPES);
 // Bots never get businesses that only work through crimes.
@@ -54,42 +60,42 @@ export const LEVELS = [
 
 // Single upgrades bought from the phone's Building app (Roblox-tycoon style, but from the phone).
 export const DECOR = [
-  { id: 'plants',    icon: '🪴', cost: 250,  venue: 0.15 },
-  { id: 'speakers',  icon: '🎵', cost: 400,  venue: 0.15, kindness: 0.3 },
-  { id: 'neon',      icon: '💡', cost: 600,  demand: 0.10 },
-  { id: 'tv',        icon: '📺', cost: 700,  venue: 0.15, demand: 0.05 },
-  { id: 'waiting',   icon: '🛋️', cost: 800,  venue: 0.2, patience: 0.5 },
-  { id: 'ac',        icon: '❄️', cost: 1000, venue: 0.25 },
-  { id: 'parking',   icon: '🅿️', cost: 1500, demand: 0.15 },
-  { id: 'equipment', icon: '🧰', cost: 2000, quality: 0.8 },
+  { id: 'plants',    icon: 'plants', cost: 250,  venue: 0.15 },
+  { id: 'speakers',  icon: 'speakers', cost: 400,  venue: 0.15, kindness: 0.3 },
+  { id: 'neon',      icon: 'neon', cost: 600,  demand: 0.10 },
+  { id: 'tv',        icon: 'tv', cost: 700,  venue: 0.15, demand: 0.05 },
+  { id: 'waiting',   icon: 'waiting', cost: 800,  venue: 0.2, patience: 0.5 },
+  { id: 'ac',        icon: 'ac', cost: 1000, venue: 0.25 },
+  { id: 'parking',   icon: 'parking', cost: 1500, demand: 0.15 },
+  { id: 'equipment', icon: 'equipment', cost: 2000, quality: 0.8 },
 ];
 
 // Gold-token shop in the lobby. Effects are applied by the server when the item is used.
 export const SHOP_ITEMS = [
-  { id: 'flyers',     icon: '📣', cost: 15 },
-  { id: 'influencer', icon: '🤳', cost: 25 },
-  { id: 'cash',       icon: '💵', cost: 20 },
-  { id: 'premium',    icon: '🧴', cost: 15 },
-  { id: 'shoes',      icon: '👟', cost: 10 },
-  { id: 'lawyer',     icon: '📜', cost: 30 },
-  { id: 'mask',       icon: '🎭', cost: 12 },
-  { id: 'alarmkit',   icon: '🚨', cost: 12 },
+  { id: 'flyers',     icon: 'flyers', cost: 15 },
+  { id: 'influencer', icon: 'influencer', cost: 25 },
+  { id: 'cash',       icon: 'cash', cost: 20 },
+  { id: 'premium',    icon: 'premium', cost: 15 },
+  { id: 'shoes',      icon: 'shoes', cost: 10 },
+  { id: 'lawyer',     icon: 'lawyerItem', cost: 30 },
+  { id: 'mask',       icon: 'mask', cost: 12 },
+  { id: 'alarmkit',   icon: 'alarmkit', cost: 12 },
 ];
 
 // What a player gets when buying from another player's business (players can't leave reviews).
 export const PLAYER_BUFFS = {
-  shine:       { icon: '✨', days: 1 },
-  radar:       { icon: '📡', days: 2 },
-  gamingpc:    { icon: '🖥️', days: 1 },
-  cleanrecord: { icon: '🧽', days: 0 },
-  antivirus:   { icon: '🦠', days: 2 },
-  usedcar:     { icon: '🚙', days: 3 },
-  lockpick:    { icon: '🗝️', days: 1 },
-  healthyfood: { icon: '🥕', days: 1 },
-  legal:       { icon: '⚖️', days: 3 },
-  charm:       { icon: '💄', days: 1 },
-  fitness:     { icon: '💪', days: 3 },
-  contacts:    { icon: '📇', days: 1 },
+  shine:       { icon: 'shine', days: 1 },
+  radar:       { icon: 'radar', days: 2 },
+  gamingpc:    { icon: 'gamingpc', days: 1 },
+  cleanrecord: { icon: 'cleanrecord', days: 0 },
+  antivirus:   { icon: 'antivirus', days: 2 },
+  usedcar:     { icon: 'usedcar', days: 3 },
+  lockpick:    { icon: 'lockpick', days: 1 },
+  healthyfood: { icon: 'healthyfood', days: 1 },
+  legal:       { icon: 'legal', days: 3 },
+  charm:       { icon: 'charm', days: 1 },
+  fitness:     { icon: 'fitness', days: 3 },
+  contacts:    { icon: 'contacts', days: 1 },
 };
 
 // Items in pedestrians' pockets (thieves can steal them).
@@ -122,26 +128,37 @@ export const CRIME = {
   robTimeAlarm: 6.5,
   hackTimeBase: 8,
   hackTimePhone: 14,
-  noticeChance: 0.35,
-  noticeChanceThief: 0.15,
+  noticeChance: 0.5,        // the victim of a pickpocket notices you
+  noticeChanceThief: 0.3,   // thieves are better at it
+  witnessRange: 9,          // each pedestrian this close adds witnessBonus
+  witnessBonus: 0.1,
+  maskNoticeMult: 0.6,      // balaclava: harder to recognise
+  fineBase: 100,            // fine when arrested: base + per star
+  finePerStar: 100,
   thiefLootMult: 1.5,
   hackerRewardMult: 2,
   scamRaidHeatPerDay: 0.07,
 };
 
 export const POLICE = {
-  baseOfficers: 6,
+  baseOfficers: 8,
   perTwoPlayers: 1,
-  patrolSpeed: 1.5,
-  chaseSpeed: 5.3,
-  arrestRange: 1.4,
-  arrestTime: 1.0,
-  sightRange: 32,
-  escapeBase: 14,
-  escapePerStar: 8,
+  maxOfficers: 18,
+  patrolSpeed: 1.7,
+  chaseSpeed: 6.0,          // + chasePerStar for each star: faster than jogging, slower than sprinting
+  chasePerStar: 0.35,
+  arrestRange: 1.5,
+  arrestTime: 0.9,
+  sightRange: 36,
+  respondMin: 26,           // patrol cars drop officers this far from a new suspect
+  respondMax: 42,
+  escapeBase: 12,           // seconds out of sight (after being spotted) to lose them
+  escapePerStar: 6,
+  giveUpSeconds: 55,        // nobody ever saw you: they give up
+  beatEvery: [18, 32],      // a patrol is sent near a random player this often
 };
 
-export const MOVE = { walk: 2.6, run: 6.0, jump: 6.2, gravity: 18 };
+export const MOVE = { walk: 4.4, run: 7.8, jump: 6.6, gravity: 18 };
 
 // Cosmetics. cost > 0 means it must be unlocked with gold tokens.
 export const COSMETICS = {

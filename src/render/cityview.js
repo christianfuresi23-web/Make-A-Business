@@ -42,6 +42,10 @@ export class CityView {
     this.dropBeacon = makeBeacon('#39ff6a', 90);
     this.dropBeacon.visible = false;
     this.root.add(this.dropBeacon);
+    // one warm light that follows you into whichever shop you are in (always in the scene: no shader rebuilds)
+    this.innerLight = new THREE.PointLight('#fff1dc', 0, 17, 1.2);
+    this.innerLight.position.set(0, -50, 0);
+    this.root.add(this.innerLight);
   }
 
   // ------------------------------------------------------------------ static world
@@ -512,7 +516,7 @@ export class CityView {
   }
 
   // ------------------------------------------------------------------ per frame
-  update(dt, { dark = 0, player = null, insidePlot = null } = {}) {
+  update(dt, { dark = 0, player = null, insidePlot = null, beacons = true } = {}) {
     this.time += dt;
     this.updateTraffic(dt, player);
     windowMat.emissiveIntensity = dark * 0.9;
@@ -526,7 +530,19 @@ export class CityView {
       if (!bcn.visible) continue;
       bcn.userData.ring.scale.setScalar(1 + Math.sin(this.time * 3) * 0.15);
       bcn.rotation.y += dt;
+      // a guide from afar; it fades away when you get close so it never fills the screen
+      const d = player ? Math.hypot(player.x - bcn.position.x, player.z - bcn.position.z) : 999;
+      const k = Math.min(1, Math.max(0, (d - 14) / 16));
+      bcn.userData.beam.material.opacity = 0.28 * k;
+      bcn.userData.beam.visible = beacons && k > 0.01;
+      bcn.userData.ring.visible = beacons && d > 9;
     }
+    if (insidePlot != null) {
+      const p = this.city.plots[insidePlot];
+      const [lx, lz] = plotToWorld(p, 0, -2.8);
+      this.innerLight.position.set(lx, BIZ.wallH - 1.7, lz);
+      this.innerLight.intensity = 4.5;
+    } else this.innerLight.intensity = 0;
     for (const [idx, e] of this.plotGroups) {
       const g = e.group;
       for (const s of g.userData.staff || []) s.update(dt, 0);
@@ -534,7 +550,7 @@ export class CityView {
         const ringing = e.biz.robbing;
         g.userData.alarmLight.material.emissiveIntensity = ringing ? (Math.sin(this.time * 14) > 0 ? 3 : 0.2) : 0.4;
       }
-      if (g.userData.roof) g.userData.roof.visible = idx !== insidePlot;
+      void idx; // roofs stay on: inside you see the ceiling
     }
   }
 }
