@@ -92,6 +92,9 @@ npm test           # test automatici (Vitest)
 npm run dist:win   # crea release/MakeABusiness-<versione>-portable.exe
 ```
 
+Su GitHub l'.exe viene costruito da solo a ogni modifica (scheda **Actions → Windows .exe**, file scaricabile in *Artifacts*).
+Avviando a mano **Run workflow** viene anche pubblicato nella Release della versione scritta in `package.json`, con le note di `CHANGELOG.md`.
+
 Server PeerJS locale (per provare il multigiocatore senza internet):
 
 ```bash

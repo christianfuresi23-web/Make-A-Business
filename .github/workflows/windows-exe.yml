@@ -1,0 +1,73 @@
+# Builds the Windows .exe on GitHub's own Windows machines.
+# - Every push to main: the .exe is attached to the run (Actions -> the run -> Artifacts).
+# - "Run workflow", started by hand on GitHub: also publishes the .exe in the Release of the
+#   version written in package.json, with the notes from CHANGELOG.md.
+name: Windows .exe
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'LICENSE']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-exe-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build the .exe
+        run: npm run dist:win
+
+      - name: Attach the .exe to this run
+        uses: actions/upload-artifact@v5
+        with:
+          name: MakeABusiness-windows
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish the Release
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          exe=$(ls release/*.exe)
+          sum=$(sha256sum "$exe" | cut -d' ' -f1)
+          {
+            cat .github/release-header.md
+            echo
+            echo "### ✨ Novità"
+            awk -v head="## $tag" '$0 == head { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
+            echo
+            echo "SHA-256 dell'eseguibile: \`$sum\`"
+          } > notes.md
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "$exe" --clobber
+            gh release edit "$tag" --notes-file notes.md
+          else
+            gh release create "$tag" "$exe" --target "$GITHUB_SHA" --title "Make A Business $tag" --notes-file notes.md
+          fi

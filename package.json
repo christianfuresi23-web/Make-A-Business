@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "electron": "electron .",
-    "dist:win": "vite build && electron-builder --win portable --x64",
+    "dist:win": "vite build && electron-builder --win portable --x64 --publish never",
     "peer-server": "peerjs --host 0.0.0.0 --port 9000 --path /mab"
   },
   "devDependencies": {
