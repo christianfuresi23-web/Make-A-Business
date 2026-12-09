@@ -1,7 +1,7 @@
 // Pure economy rules (unit tested). No randomness inside unless a rand() is passed in.
 import {
   BUSINESS_TYPES, LEVELS, DECOR, REVIEW_WINDOW, BILL_PERIOD_DAYS, GUARD_COST_PER_DAY,
-  ROBBERY_SHARE, HACK_PACKAGES, HACK_CLIENTS, PRICE_MIN, PRICE_MAX, QUOTA, SCORE,
+  ROBBERY_SHARE, HACK_PACKAGES, HACK_CLIENTS, PRICE_MIN, PRICE_MAX, QUOTA, SCORE, DELIVERY, FLOOR2,
 } from '../config.js';
 import { clamp } from '../util.js';
 
@@ -57,7 +57,7 @@ export function decorSum(biz, key) {
 
 /** Venue score 1..5 (how nice the place looks). */
 export function venueScore(biz) {
-  return clamp(levelInfo(biz.level).venue + decorSum(biz, 'venue'), 1, 5);
+  return clamp(levelInfo(biz.level).venue + decorSum(biz, 'venue') + ((biz.floors || 1) >= 2 ? FLOOR2.venue : 0), 1, 5);
 }
 
 /** Quality score 1..5. */
@@ -73,7 +73,7 @@ export function patienceSeconds(biz) {
 }
 
 export function queueCapacity(biz) {
-  return levelInfo(biz.level).capacity;
+  return Math.min(6, levelInfo(biz.level).capacity + ((biz.floors || 1) >= 2 ? 1 : 0));
 }
 
 export function unitPrice(biz) {
@@ -83,7 +83,7 @@ export function unitPrice(biz) {
 /** Is the business able to receive customers today? */
 export function isOpen(biz, day) {
   const t = BUSINESS_TYPES[biz.type];
-  if (t.kind !== 'shop') return false;
+  if (t.kind !== 'shop' && t.kind !== 'taxi') return false;
   if (!biz.ownerOnline) return false;
   if (biz.closed) return false;
   if (biz.pausedUntil && biz.pausedUntil >= day) return false;
@@ -94,6 +94,7 @@ export function isOpen(biz, day) {
 export function attractiveness(biz, day = 1) {
   let a = levelInfo(biz.level).demand;
   a *= 1 + decorSum(biz, 'demand');
+  if ((biz.floors || 1) >= 2) a *= 1 + FLOOR2.demand;
   a *= ratingDemandMult(ratingOf(biz.reviews));
   a *= priceAttract(biz.priceMult || 1);
   if (biz.boosts?.flyersDay === day) a *= 1.5;
@@ -146,11 +147,7 @@ export const KINDNESS = { kind: 5, neutral: 3, rude: 1, cashier: 3.6 };
 /** Bills for a business at the end of `day`, or null if nothing is due today. */
 export function billsDue(biz, day) {
   if (day % BILL_PERIOD_DAYS !== 0) return null;
-  const t = BUSINESS_TYPES[biz.type];
-  const rent = t.rent;
-  const products = t.products;
-  const cashier = biz.cashier ? t.cashier : 0;
-  return { rent, products, cashier, total: rent + products + cashier };
+  return upcomingBills(biz);
 }
 
 export function daysUntilBills(day) {
@@ -158,9 +155,17 @@ export function daysUntilBills(day) {
   return r === 0 ? 0 : BILL_PERIOD_DAYS - r;
 }
 
+/** Every BILL_PERIOD_DAYS: rent, products, staff, plus the courier, the second floor and a branch (rent + its clerk). */
 export function upcomingBills(biz) {
   const t = BUSINESS_TYPES[biz.type];
-  return { rent: t.rent, products: t.products, cashier: biz.cashier ? t.cashier : 0, total: t.rent + t.products + (biz.cashier ? t.cashier : 0) };
+  const out = {
+    rent: t.rent, products: t.products, cashier: biz.cashier ? t.cashier : 0,
+    courier: biz.courier ? DELIVERY.courierCost : 0,
+    floor: (biz.floors || 1) >= 2 ? FLOOR2.bills : 0,
+    branch: biz.branchId ? t.rent + t.cashier : 0,
+  };
+  out.total = out.rent + out.products + out.cashier + out.courier + out.floor + out.branch;
+  return out;
 }
 
 export function guardCost(biz) {

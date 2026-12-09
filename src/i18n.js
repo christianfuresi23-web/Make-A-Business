@@ -639,6 +639,16 @@ export const P = {
     ['How long will it take?', 'Do you have anything cheaper?', 'Is this good quality?', 'Can I pay by card?', 'What would you recommend?', 'Any discount for new customers?', 'Are you open tomorrow too?', 'Why is it so expensive?'],
     ['¿Cuánto tarda?', '¿Tiene algo más barato?', '¿Es de buena calidad?', '¿Puedo pagar con tarjeta?', '¿Qué me recomienda?', '¿Hay descuento para clientes nuevos?', '¿Abren también mañana?', '¿Por qué es tan caro?'],
   ],
+  'q.taxi': [
+    ['Mi porta alla stazione?', 'Quanto costa andare in centro?', 'Ho fretta, quanto ci mette?', 'Accettate la carta in taxi?', 'Mi serve un passaggio fino a casa.', 'Il taxi ha l\'aria condizionata?', 'Può guidare piano? Soffro l\'auto.', 'Posso portare il cane?'],
+    ['Can you take me to the station?', 'How much to go downtown?', 'I\'m in a hurry, how long will it take?', 'Do you take cards in the taxi?', 'I need a ride home.', 'Does the taxi have air conditioning?', 'Can you drive slowly? I get carsick.', 'Can I bring my dog?'],
+    ['¿Me lleva a la estación?', '¿Cuánto cuesta ir al centro?', 'Tengo prisa, ¿cuánto tarda?', '¿Aceptan tarjeta en el taxi?', 'Necesito que me lleven a casa.', '¿El taxi tiene aire acondicionado?', '¿Puede conducir despacio? Me mareo.', '¿Puedo llevar a mi perro?'],
+  ],
+  'q.mechanic': [
+    ['La macchina fa un rumore strano.', 'Mi si è accesa una spia rossa.', 'Quanto costa un tagliando?', 'Mi controlla i freni?', 'Le gomme sono da cambiare?', 'Perde olio, è grave?', 'Non parte la mattina, che faccio?', 'Me la ridà entro stasera?'],
+    ['My car is making a weird noise.', 'A red light came on in my car.', 'How much is a service?', 'Can you check my brakes?', 'Do my tyres need changing?', 'It\'s leaking oil, is that bad?', 'It won\'t start in the morning, what do I do?', 'Can I have it back by tonight?'],
+    ['El coche hace un ruido raro.', 'Se me encendió una luz roja.', '¿Cuánto cuesta una revisión?', '¿Me revisa los frenos?', '¿Hay que cambiar las ruedas?', 'Pierde aceite, ¿es grave?', 'No arranca por la mañana, ¿qué hago?', '¿Me lo devuelve esta noche?'],
+  ],
   'a.kind': [
     ['Certo! Ci penso io, con piacere!', 'Ottima domanda, le spiego tutto con calma!', 'Per lei faccio il massimo, promesso!', 'Benvenuto! Le trovo la soluzione perfetta.'],
     ['Of course! I\'ll take care of it, with pleasure!', 'Great question, let me explain everything!', 'I\'ll do my very best for you, promise!', 'Welcome! I\'ll find the perfect option for you.'],

@@ -4,7 +4,7 @@ import {
   NET_VERSION, MAX_PLAYERS, START_MONEY, DAY_START_MIN, DAY_END_MIN, DAY_REAL_SECONDS, VAN_COUNTDOWN,
   RIDE_SECONDS, PICKUP_SECONDS, QUOTA, BUSINESS_TYPES, BUSINESS_IDS, BOT_BUSINESS_IDS, DECOR, LEVELS, SHOP_ITEMS,
   PLAYER_BUFFS, LOOT_TABLE, HACK_PACKAGES, HACK_CLIENTS, ARREST_DAYS, CRIME, POLICE, TOKENS_PER_BUSINESSMAN,
-  ALARM_COST, BOT_NAMES, NPC_NAMES, COSMETICS, DEFAULT_APPEARANCE, BILL_PERIOD_DAYS, CAR, STUN,
+  ALARM_COST, BOT_NAMES, NPC_NAMES, COSMETICS, DEFAULT_APPEARANCE, BILL_PERIOD_DAYS, CAR, STUN, MECH, DEAL,
 } from '../config.js';
 import * as E from './economy.js';
 import {
@@ -13,6 +13,7 @@ import {
 } from './citygen.js';
 import { LOBBY, vanSeat, BAT_RACK } from './lobbylayout.js';
 import { JAIL, cellCenter } from './jaillayout.js';
+import { JobsMixin } from './jobs.js';
 import { Rng, dist, dist2, clamp, round2 } from '../util.js';
 import { poolSize } from '../i18n.js';
 
@@ -93,8 +94,9 @@ export class GameServer {
       p.x = +msg.x || 0; p.y = +msg.y || 0; p.z = +msg.z || 0; p.ry = +msg.ry || 0; p.anim = msg.a | 0;
       const car = p.inCar && this.cars.get(p.inCar);
       if (car && Array.isArray(msg.car)) {
-        car.x = +msg.car[0] || car.x; car.z = +msg.car[1] || car.z; car.ry = +msg.car[2] || 0; car.v = +msg.car[3] || 0;
-        car.hp = clamp(+msg.car[4], 0, 100);
+        const num = (v, d) => (Number.isFinite(+v) ? +v : d);
+        car.x = num(msg.car[0], car.x); car.z = num(msg.car[1], car.z); car.ry = num(msg.car[2], 0); car.v = num(msg.car[3], 0);
+        car.hp = clamp(num(msg.car[4], car.hp), 0, 100);
         p.x = car.x; p.z = car.z;
       }
       return;
@@ -178,7 +180,7 @@ export class GameServer {
     const p = this.players.get(pid);
     if (!p) return;
     const b = this.bizOf(p);
-    if (b) { this.kickQueue(b); this.biz.delete(b.id); }
+    if (b) this.removeBusiness(b);
     this.players.delete(pid);
     this.stateDirty = true;
   }
@@ -222,6 +224,13 @@ export class GameServer {
       case 'swing': this.actSwing(p); break;
       case 'grab': this.actGrab(p, msg.target); break;
       case 'grabStop': this.releaseGrab(p); break;
+      case 'takeOrder': this.actTakeOrder(p); break;
+      case 'deliverOrder': this.actDeliverOrder(p); break;
+      case 'taxiPick': this.actTaxiPick(p, msg.ride); break;
+      case 'taxiDrop': this.actTaxiDrop(p); break;
+      case 'buyBranch': this.actBuyBranch(p, +msg.plot); break;
+      case 'closeBranch': this.actCloseBranch(p); break;
+      case 'floor2': this.actFloor2(p); break;
       case 'van':
         if (this.phase === 'lobby' && !p.eliminated) { p.inVan = !!msg.in; this.stateDirty = true; }
         break;
@@ -264,15 +273,21 @@ export class GameServer {
         break;
       }
       case 'hire':
-        if (!b || this.type(b).kind !== 'shop') return;
+        if (!b || !['shop', 'taxi'].includes(this.type(b).kind)) return;
         if (msg.role === 'cashier') { b.cashier = true; this.toast(p, 'toast.cashierHired', {}, 'good'); }
         if (msg.role === 'guard') { b.guard = true; this.toast(p, 'toast.guardHired', {}, 'good'); }
+        if (msg.role === 'courier') {
+          if (this.type(b).kind !== 'shop' || b.type === 'mechanic') return;
+          if (this.type(b).illegal) { this.toast(p, 'toast.courierIllegal', {}, 'bad'); return; }
+          b.courier = true; this.toast(p, 'toast.courierHired', {}, 'good');
+        }
         this.stateDirty = true; p.meDirty = true;
         break;
       case 'fire':
         if (!b) return;
         if (msg.role === 'cashier') b.cashier = false;
         if (msg.role === 'guard') b.guard = false;
+        if (msg.role === 'courier') b.courier = false;
         this.stateDirty = true; p.meDirty = true;
         break;
       case 'alarm':
@@ -466,10 +481,11 @@ export class GameServer {
   }
 
   actDeposit(p) {
-    const b = this.bizOf(p);
-    if (!b) return;
-    const [rx, rz] = plotToWorld(this.plotOf(b), ...BIZ.register);
-    if (dist(p.x, p.z, rx, rz) > 6.5) { this.toast(p, 'toast.tooFar', {}, 'bad'); return; }
+    const main = this.bizOf(p);
+    if (!main) return;
+    const sites = [main, main.branchId && this.biz.get(main.branchId)].filter(Boolean);
+    const b = sites.find((s) => { const [rx, rz] = plotToWorld(this.plotOf(s), ...BIZ.register); return dist(p.x, p.z, rx, rz) <= 6.5; });
+    if (!b) { this.toast(p, 'toast.tooFar', {}, 'bad'); return; }
     if (b.register > 0) {
       p.money += b.register;
       this.toast(p, 'toast.deposited', { v: b.register }, 'good');
@@ -481,7 +497,7 @@ export class GameServer {
 
   actBuyFrom(p, bizId) {
     const b = this.biz.get(bizId);
-    if (!b || b.ownerId === p.id || this.phase !== 'day') return;
+    if (!b || b.ownerId === p.id || this.phase !== 'day' || !this.type(b).buff) return;
     const owner = this.players.get(b.ownerId);
     if (!b.ownerOnline || (b.pausedUntil || 0) >= this.day) { this.toast(p, 'toast.notNow', {}, 'bad'); return; }
     const [qx, qz] = plotToWorld(this.plotOf(b), ...BIZ.queue[0]);
@@ -512,6 +528,14 @@ export class GameServer {
       }
       case 'shine': if (pb) pb.boosts.shineDay = this.day; break;
       case 'contacts': if (pb) pb.boosts.contactsDay = this.day; break;
+      case 'tuneup': {
+        // the mechanic fixes your car too
+        const car = this.carOf(p);
+        if (car) car.hp = 100;
+        p.carHp = 100;
+        p.buffs.tuneup = this.day;
+        break;
+      }
       case 'antivirus': if (pb) pb.boosts.antivirusUntil = this.day + 1; break;
       default: p.buffs[buffId] = this.day + Math.max(1, def.days) - 1;
     }
@@ -573,6 +597,20 @@ export class GameServer {
         this.sfx(p, 'alarm');
       }
       this.stateDirty = true;
+    } else if (msg.kind === 'fix') {
+      const b = this.bizOf(p);
+      const k = b?.type === 'mechanic' ? b.breakdown : null;
+      if (!k || p.inCar || dist(p.x, p.z, k.x, k.z) > 4) return;
+      p.channel = { kind: 'fix', target: k.id, t: 0, total: MECH.fixTime };
+    } else if (msg.kind === 'fixOwn') {
+      const car = this.carOf(p);
+      if (!car || car.hp >= 100 || car.driver || this.bizOf(p)?.type !== 'mechanic' || dist(p.x, p.z, car.x, car.z) > 4) return;
+      p.channel = { kind: 'fixOwn', target: car.id, t: 0, total: MECH.ownFix };
+    } else if (msg.kind === 'deal') {
+      const n = this.npcs.get(msg.target);
+      if (!n || n.job !== 'buyer' || p.inCar || dist(p.x, p.z, n.x, n.z) > 2.8) return;
+      if (!(p.deals || []).some((d) => d.id === n.id)) return;
+      p.channel = { kind: 'deal', target: n.id, t: 0, total: DEAL.time };
     } else if (msg.kind === 'hack') {
       if (!p.contract || p.contract.hacked || p.hasPackage) return;
       if (this.underSurveillance(p)) return;
@@ -662,7 +700,8 @@ export class GameServer {
     const act = this.active();
     for (const p of act) if (p.bot) p.inVan = true;
     const humans = act.filter((p) => !p.bot && p.scene !== 'jail');
-    const allIn = humans.length > 0 && humans.every((p) => p.inVan);
+    // when every human is behind bars the van leaves anyway: the days go on without them
+    const allIn = (humans.length > 0 && humans.every((p) => p.inVan)) || (humans.length === 0 && this.allJailed());
     if (allIn || this.forced) {
       if (this.countdown == null) { this.countdown = VAN_COUNTDOWN; this.stateDirty = true; }
     } else if (this.countdown != null) { this.countdown = null; this.stateDirty = true; }
@@ -787,12 +826,19 @@ export class GameServer {
     const target = this.pedTarget();
     for (let i = 0; i < target; i++) this.addPed(this.rng.int(0, this.city.nodes.length - 1));
     this.spawnPolice();
+    this.resetJobs();
     this.rateT = 0;
     this.stateDirty = true;
   }
 
+  /** Every human player is in a cell: time runs fast until somebody is out. */
+  allJailed() {
+    const hs = this.humans();
+    return hs.length > 0 && hs.every((p) => p.scene === 'jail');
+  }
+
   tickDay(dt) {
-    this.clock += (dt * MIN_SPAN) / this.dayLength;
+    this.clock += (dt * MIN_SPAN * (this.allJailed() ? 12 : 1)) / this.dayLength;
     this.rateT -= dt;
     if (this.rateT <= 0) {
       this.rateT = 2;
@@ -807,6 +853,7 @@ export class GameServer {
     this.updateWanted(dt);
     this.updateJail(dt);
     this.updateOffers(dt);
+    this.tickJobs(dt);
     if (this.clock >= DAY_END_MIN) this.endDay();
   }
 
@@ -831,8 +878,10 @@ export class GameServer {
       const b = this.bizOf(p);
       const online = p.connected || p.bot;
       if (!b || !online) continue;
-      // the register goes to the bank
+      // the register goes to the bank (the branch's too)
       p.money += b.register; b.register = 0;
+      const br = b.branchId && this.biz.get(b.branchId);
+      if (br) { p.money += br.register; br.register = 0; }
       const earned = E.dayEarnings(p.today);
       const late = (p.today.startClock ?? DAY_START_MIN) > QUOTA.lateStartMin;
       const exempt = p.today.paused || (b.pausedUntil || 0) >= day || late;
@@ -879,6 +928,8 @@ export class GameServer {
     for (const p of this.humans()) {
       if (!results.find((r) => r.p === p)) this.sendTo(p, { t: 'summary', day, quota, spectator: true, today: p.today, balance: p.money, dayBoard, allBoard });
     }
+    for (const b of this.biz.values()) if (b.breakdown) this.endBreakdown(b);
+    this.resetJobs();
     this.stateDirty = true;
   }
 
@@ -915,7 +966,7 @@ export class GameServer {
       if (p.pendingElim) {
         // the businesses of those who went bankrupt or missed the quota are gone
         const b = this.bizOf(p);
-        if (b) { this.kickQueue(b); this.biz.delete(b.id); }
+        if (b) this.removeBusiness(b);
         p.bizId = null; p.pendingElim = null; p.debt = 0;
         if (p.bot) { p.money = START_MONEY; p.tokens = 0; } else { p.eliminated = true; p.choseNew = false; }
       }
@@ -950,8 +1001,8 @@ export class GameServer {
       })),
       biz: [...this.biz.values()].filter((b) => !this.players.get(b.ownerId)?.pendingElim).map((b) => ({
         id: b.id, type: b.type, ownerId: b.ownerId, plot: b.plot, level: b.level, decor: b.decor, priceMult: b.priceMult,
-        cashier: b.cashier, guard: b.guard, alarm: b.alarm, reviews: b.reviews.slice(-60), pausedUntil: b.pausedUntil,
-        boosts: b.boosts, heat: b.heat,
+        cashier: b.cashier, guard: b.guard, alarm: b.alarm, reviews: b.branchOf ? [] : b.reviews.slice(-60), pausedUntil: b.pausedUntil,
+        boosts: b.boosts, heat: b.heat, floors: b.floors || 1, courier: !!b.courier, branchOf: b.branchOf || null, branchId: b.branchId || null,
       })),
     };
   }
@@ -968,11 +1019,22 @@ export class GameServer {
     }
     for (const sb of save.biz || []) {
       const owner = this.players.get(sb.ownerId);
+      if (!BUSINESS_TYPES[sb.type]) continue;
       this.biz.set(sb.id, {
-        decor: [], reviews: [], boosts: {}, heat: 0, priceMult: 1, ...sb,
+        decor: [], reviews: [], boosts: {}, heat: 0, priceMult: 1, floors: 1, courier: false, ...sb,
         register: 0, queue: [], robbery: null, robbedToday: false, ownerOnline: !!owner?.bot,
       });
     }
+    // a branch shares the reviews of its main shop; drop links that point nowhere
+    for (const b of this.biz.values()) {
+      if (b.branchOf) {
+        const main = this.biz.get(b.branchOf);
+        if (!main) { this.biz.delete(b.id); continue; }
+        b.reviews = main.reviews; b.boosts = main.boosts;
+      }
+      if (b.branchId && !this.biz.get(b.branchId)) b.branchId = null;
+    }
+    this.resetJobs();
   }
 
   // ------------------------------------------------------------------ NPCs
@@ -988,8 +1050,8 @@ export class GameServer {
     return out;
   }
 
-  addNpc(kind, node) {
-    const [x, z] = this.city.nodes[node];
+  addNpc(kind, node, at = null) {
+    const [x, z] = at || this.city.nodes[node];
     const n = {
       id: this.newId('N'), kind, seed: this.rng.int(1, 1e9), x, z, ry: 0, path: null, pi: 0,
       speed: this.rng.float(1.2, 1.6), state: 'walk', items: this.randomItems(), robbed: false, anim: 0,
@@ -1116,6 +1178,8 @@ export class GameServer {
       n.state = b.queue[0] === n.id ? 'counter' : 'queue';
       n.ry = this.plotOf(b).rot + Math.PI;
       n.path = null;
+    } else if (n.state === 'toStand') {
+      n.state = 'wait'; n.path = null;
     } else if (n.state === 'leave') {
       if (n.kind === 'boss' || this.npcs.size > this.pedTarget() + 12) this.removeNpc(n);
       else { n.state = 'walk'; this.npcArrived(n); }
@@ -1160,6 +1224,7 @@ export class GameServer {
   }
 
   serve(b, n, tone) {
+    if (this.type(b).kind === 'taxi') { this.taxiBooking(b, n, tone); return; }
     const owner = this.players.get(b.ownerId);
     let kindness = E.KINDNESS[tone] ?? 3;
     if (tone !== 'cashier') {
@@ -1245,6 +1310,18 @@ export class GameServer {
         const [rx, rz] = plotToWorld(this.plotOf(b), ...BIZ.register);
         if (dist(p.x, p.z, rx, rz) > 3.4) { this.cancelChannel(p); continue; }
         if (ch.t >= ch.total) this.completeRobbery(p, b);
+      } else if (ch.kind === 'fix') {
+        const k = this.bizOf(p)?.breakdown;
+        if (!k || k.id !== ch.target || dist(p.x, p.z, k.x, k.z) > 4.6) { this.cancelChannel(p); continue; }
+        if (ch.t >= ch.total) this.completeFix(p);
+      } else if (ch.kind === 'fixOwn') {
+        const car = this.carOf(p);
+        if (!car || car.driver || dist(p.x, p.z, car.x, car.z) > 4.6) { this.cancelChannel(p); continue; }
+        if (ch.t >= ch.total) this.completeFixOwn(p);
+      } else if (ch.kind === 'deal') {
+        const n = this.npcs.get(ch.target);
+        if (!n || dist(p.x, p.z, n.x, n.z) > 3.4) { this.cancelChannel(p); continue; }
+        if (ch.t >= ch.total) this.completeDeal(p, n);
       } else if (ch.kind === 'hack') {
         if (dist(p.x, p.z, ch.ax, ch.az) > 2.5) { this.cancelChannel(p); continue; }
         if (ch.t >= ch.total) {
@@ -1533,10 +1610,13 @@ export class GameServer {
     this.sfx(p, 'arrest');
     this.cancelChannel(p);
     p.loot = 0; p.hasPackage = false; p.contract = null; p.wanted = 0; p.crimeDays = 0; p.escapeT = 0;
+    if (p.order && b) { const o = (b.orders || []).find((x) => x.id === p.order); if (o) o.state = 'wait'; }
+    p.order = null;
+    if (b?.rides) b.rides = b.rides.filter((r) => r.state !== 'aboard');
     this.releasePolice(p.id);
     if (b?.type === 'dealer') {
       // a dealer caught by the police is finished
-      this.kickQueue(b); this.biz.delete(b.id); p.bizId = null;
+      this.removeBusiness(b); p.bizId = null;
       p.eliminated = true; p.choseNew = false; p.elimReason = 'arrested';
       this.placeInCell(p);
       this.sendTo(p, { t: 'eliminated', reason: 'arrested' });
@@ -1680,6 +1760,7 @@ export class GameServer {
         if (n.kind === 'boss') f |= 2;
         if (n.robbed) f |= 4;
         if (n.state === 'flee') f |= 8;
+        if (n.job) f |= 16;
         nl.push([n.id, round2(n.x), round2(n.z), round2(n.ry), n.anim, f]);
       }
     }
@@ -1692,18 +1773,19 @@ export class GameServer {
     return {
       t: 'state', phase: this.phase, day: this.day, clock: this.clock, host: this.hostPid,
       countdown: this.countdown == null ? null : Math.max(0, Math.ceil(this.countdown)), dayLength: this.dayLength,
-      quota: E.quotaFor(this.day),
+      quota: E.quotaFor(this.day), fast: this.allJailed(),
       players: [...this.players.values()].filter((p) => p.connected || p.bot).map((p) => ({
         id: p.id, name: p.name, app: p.app, bot: p.bot, host: p.id === this.hostPid, bizId: p.bizId,
         eliminated: p.eliminated, inVan: p.inVan, wanted: p.wanted, scene: p.scene,
         bat: p.bat, inCar: p.inCar, stunned: this.time < p.stunUntil, grabbedBy: p.grabbedBy, jailed: p.scene === 'jail',
       })),
       cars: [...this.cars.values()].map((c) => ({ id: c.id, ownerId: c.ownerId, color: c.color, kind: c.kind })),
+      breakdowns: this.breakdownsPublic(),
       biz: [...this.biz.values()].filter((b) => !this.players.get(b.ownerId)?.pendingElim).map((b) => ({
         id: b.id, type: b.type, ownerId: b.ownerId, ownerName: this.players.get(b.ownerId)?.name || '?', plot: b.plot,
         level: b.level, decor: b.decor, priceMult: b.priceMult, cashier: b.cashier, guard: b.guard, alarm: b.alarm,
         pausedUntil: b.pausedUntil, ownerOnline: b.ownerOnline, robbedToday: b.robbedToday, robbing: !!b.robbery,
-        price: playerPrice(b),
+        price: playerPrice(b), branchOf: b.branchOf || null, floors: b.floors || 1, courier: !!b.courier, courierOut: !!b.courierBusy,
       })),
     };
   }
@@ -1715,7 +1797,7 @@ export class GameServer {
       const front = this.frontCustomer(b);
       biz = {
         id: b.id, register: b.register, reviews: b.reviews.slice(-40), rating: E.ratingOf(b.reviews), nReviews: b.reviews.length,
-        front: front ? { npc: front.id, q: front.q, boss: front.kind === 'boss', wait: front.waitT, patience: front.patience } : null,
+        front: front ? { npc: front.id, q: front.q, qp: b.type === 'taxi' ? 'q.taxi' : b.type === 'mechanic' ? 'q.mechanic' : 'q.generic', boss: front.kind === 'boss', wait: front.waitT, patience: front.patience } : null,
         queue: b.queue.length, heat: b.heat || 0, boosts: b.boosts,
       };
     }
@@ -1727,6 +1809,7 @@ export class GameServer {
       elimReason: p.elimReason, inCar: p.inCar, carOwned: !!p.car, carColor: p.car?.color || null, car: (() => { const c = this.carOf(p); return c ? { id: c.id, hp: Math.round(c.hp), kind: c.kind } : null; })(),
       stun: Math.max(0, p.stunUntil - this.time), grabbedBy: p.grabbedBy, grabbing: p.grabbing, bat: p.bat,
       jailUntil: p.scene === 'jail' ? p.jailUntil : 0, jailed: p.scene === 'jail',
+      ...this.jobsMe(p, b),
     };
   }
 
@@ -1752,7 +1835,10 @@ export class GameServer {
 export function playerPrice(b) {
   const t = BUSINESS_TYPES[b.type];
   if (t.price > 0) return E.unitPrice(b);
+  if (t.kind === 'taxi') return 60;
   return t.kind === 'thief' ? 150 : 400;
 }
+
+Object.assign(GameServer.prototype, JobsMixin);
 
 export { LEVELS };

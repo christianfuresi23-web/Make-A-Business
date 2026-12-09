@@ -1,0 +1,380 @@
+import { describe, it, expect } from 'vitest';
+import { GameServer, TICK } from '../src/sim/server.js';
+import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, DELIVERY, BRANCH, FLOOR2, STUN, DEAL } from '../src/config.js';
+import { plotToWorld, BIZ } from '../src/sim/citygen.js';
+import { BAT_RACK } from '../src/sim/lobbylayout.js';
+import * as E from '../src/sim/economy.js';
+
+function setup({ bots = 0, dayLength = 400, players = 1 } = {}) {
+  const srv = new GameServer({ seed: 11, dayLength });
+  const inboxes = [];
+  for (let i = 0; i < players; i++) {
+    const inbox = [];
+    inboxes.push(inbox);
+    srv.connect(`c${i}`, (m) => inbox.push(m), { host: i === 0 });
+    srv.receive(`c${i}`, { t: 'hello', v: NET_VERSION, profile: { id: `prof-${i}`, name: `P${i}` } });
+  }
+  for (let i = 0; i < bots; i++) srv.addBot();
+  const run = (sec) => { for (let i = 0; i < Math.round(sec / TICK); i++) srv.tick(TICK); };
+  const pl = (i = 0) => [...srv.players.values()].find((p) => p.profileId === `prof-${i}`);
+  const act = (i, k, data = {}) => srv.receive(`c${i}`, { t: 'a', k, ...data });
+  const startDay = () => {
+    for (let i = 0; i < players; i++) act(i, 'van', { in: true });
+    run(VAN_COUNTDOWN + RIDE_SECONDS + 0.3);
+    expect(srv.phase).toBe('day');
+  };
+  /** Gives player i a business of `type` and restarts its day jobs. */
+  const make = (i, type) => {
+    const b = srv.bizOf(pl(i));
+    b.type = type;
+    srv.resetJobs();
+    srv.rateT = 0;
+    return b;
+  };
+  const moveTo = (p, x, z) => { p.x = x; p.z = z; };
+  return { srv, inboxes, run, pl, act, startDay, make, moveTo };
+}
+
+describe('cars', () => {
+  it('buy a car, find it next to your shop, drive it and get out', () => {
+    const { srv, run, pl, act, startDay } = setup();
+    startDay();
+    const p = pl();
+    p.money = 5000;
+    act(0, 'buyCar', { color: CAR.colors[2] });
+    expect(p.car.color).toBe(CAR.colors[2]);
+    expect(p.money).toBe(5000 - CAR.price);
+    const car = srv.carOf(p);
+    expect(car).toBeTruthy();
+    const [px, pz] = plotToWorld(srv.plotOf(srv.bizOf(p)), ...CAR.parkLocal);
+    expect(Math.hypot(car.x - px, car.z - pz)).toBeLessThan(0.01);
+    // too far to get in
+    p.x = car.x + 10; p.z = car.z;
+    act(0, 'carIn', { id: car.id });
+    expect(p.inCar).toBe(null);
+    p.x = car.x + 2; p.z = car.z;
+    act(0, 'carIn', { id: car.id });
+    expect(p.inCar).toBe(car.id);
+    // the client drives and reports the car
+    srv.receive('c0', { t: 'p', x: 50, y: 0.1, z: 60, ry: 1, a: 3, car: [50, 60, 1, 12, 80] });
+    expect(car.x).toBe(50); expect(car.z).toBe(60); expect(car.hp).toBe(80);
+    expect(p.x).toBe(50);
+    act(0, 'carOut', { x: 51.5, z: 60 });
+    expect(p.inCar).toBe(null);
+    expect(car.driver).toBe(null);
+    run(1);
+    // a wrecked car can be towed (repaired) from the phone
+    car.hp = 0;
+    act(0, 'repairCar');
+    expect(car.hp).toBe(100);
+  });
+
+  it('someone else cannot drive your car', () => {
+    const { srv, pl, act, startDay } = setup({ players: 2 });
+    startDay();
+    pl(0).money = 5000;
+    act(0, 'buyCar', {});
+    const car = srv.carOf(pl(0));
+    pl(1).x = car.x + 1; pl(1).z = car.z;
+    act(1, 'carIn', { id: car.id });
+    expect(pl(1).inCar).toBe(null);
+  });
+});
+
+describe('lobby bats', () => {
+  it('a bat hit stuns for 2 seconds and a stunned player can be grabbed while E is held', () => {
+    const { srv, run, pl, act } = setup({ players: 2 });
+    const a = pl(0), b = pl(1);
+    a.x = BAT_RACK.x; a.z = BAT_RACK.z + 1.5;
+    act(0, 'takeBat');
+    expect(a.bat).toBe(true);
+    // b stands right in front of a
+    a.ry = 0; b.x = a.x; b.z = a.z + 1.2;
+    act(0, 'swing');
+    expect(srv.time < b.stunUntil).toBe(true);
+    expect(b.stunUntil - srv.time).toBeCloseTo(STUN.seconds, 1);
+    act(0, 'grab', { target: b.id });
+    expect(a.grabbing).toBe(b.id);
+    expect(b.grabbedBy).toBe(a.id);
+    act(0, 'grabStop');
+    expect(b.grabbedBy).toBe(null);
+    run(STUN.seconds + 0.2);
+    expect(srv.time >= b.stunUntil).toBe(true);
+    // not stunned anymore: no grab
+    act(0, 'grab', { target: b.id });
+    expect(a.grabbing).toBe(null);
+  });
+
+  it('a swing at someone behind you misses', () => {
+    const { srv, pl, act } = setup({ players: 2 });
+    const a = pl(0), b = pl(1);
+    a.x = BAT_RACK.x; a.z = BAT_RACK.z + 1.5;
+    act(0, 'takeBat');
+    a.ry = 0; b.x = a.x; b.z = a.z - 1.2;
+    act(0, 'swing');
+    expect(srv.time < b.stunUntil).toBe(false);
+  });
+});
+
+describe('jail', () => {
+  it('an arrest puts you in a cell in the station until your sentence is over', () => {
+    const { srv, run, pl, startDay, inboxes } = setup();
+    startDay();
+    const p = pl();
+    p.wanted = 3; p.crimeDays = 3;
+    srv.arrest(p);
+    expect(p.scene).toBe('jail');
+    expect(p.jailUntil).toBe(srv.day + 2);
+    expect(inboxes[0].some((m) => m.t === 'jail')).toBe(true);
+    // in a cell you can't do anything but wait
+    const before = p.money;
+    srv.receive('c0', { t: 'a', k: 'buyCar' });
+    expect(p.money).toBe(before);
+    // the next days go by behind bars (fast, since nobody else is playing)
+    expect(srv.allJailed()).toBe(true);
+    const day = srv.day;
+    while (srv.phase === 'day') srv.tick(TICK);
+    expect(srv.time).toBeLessThan(100);
+    while (srv.phase !== 'lobby') srv.tick(TICK);
+    expect(p.scene).toBe('jail');
+    while (srv.phase !== 'day') srv.tick(TICK);
+    expect(srv.day).toBe(day + 1);
+    expect(p.scene).toBe('jail');
+    // out after the last day of the sentence
+    while (srv.day <= day + 2) srv.tick(TICK);
+    expect(p.scene).toBe('lobby');
+    expect(p.jailUntil).toBe(0);
+    void run;
+  });
+
+  it('a dealer caught by the police is out of the game', () => {
+    const { srv, pl, startDay, make, inboxes } = setup();
+    startDay();
+    const p = pl();
+    make(0, 'dealer');
+    p.wanted = 2;
+    srv.arrest(p);
+    expect(p.eliminated).toBe(true);
+    expect(p.bizId).toBe(null);
+    expect(inboxes[0].some((m) => m.t === 'eliminated' && m.reason === 'arrested')).toBe(true);
+  });
+});
+
+describe('chat', () => {
+  it('messages go to everyone, cleaned and rate limited', () => {
+    const { srv, inboxes, run } = setup({ players: 2 });
+    srv.receive('c0', { t: 'chat', text: '  ciao <b>a tutti</b>  ' });
+    srv.receive('c0', { t: 'chat', text: 'spam' });
+    const got = inboxes[1].filter((m) => m.t === 'chat');
+    expect(got.length).toBe(1);
+    expect(got[0].x).toBe('ciao ba tutti/b');
+    run(1);
+    srv.receive('c0', { t: 'chat', text: 'x'.repeat(500) });
+    expect(inboxes[1].filter((m) => m.t === 'chat').pop().x.length).toBe(140);
+  });
+});
+
+describe('home deliveries', () => {
+  it('an order arrives, the owner takes it at the till and brings it to the house', () => {
+    const { srv, run, pl, act, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    const b = make(0, 'farmer');
+    run(60);
+    expect(b.orders.length).toBeGreaterThan(0);
+    const o = b.orders[0];
+    const [rx, rz] = plotToWorld(srv.plotOf(b), ...BIZ.register);
+    p.x = rx; p.z = rz;
+    act(0, 'takeOrder');
+    expect(p.order).toBe(o.id);
+    const drop = srv.city.drops.find((d) => d.id === o.drop);
+    const money = p.money, sales = p.today.sales;
+    p.x = drop.x; p.z = drop.z;
+    act(0, 'deliverOrder');
+    expect(p.order).toBe(null);
+    expect(p.money).toBe(money + o.value);
+    expect(p.today.sales).toBe(sales + o.value);
+    expect(b.reviews.at(-1).k).toBe('r.delivery');
+  });
+
+  it('orders nobody brings expire with a bad review', () => {
+    const { srv, run, startDay, make } = setup();
+    startDay();
+    const b = make(0, 'gym');
+    run(60);
+    expect(b.orders.length).toBeGreaterThan(0);
+    run(DELIVERY.time + 5);
+    expect(b.reviews.some((r) => r.k === 'r.lateDelivery')).toBe(true);
+  });
+
+  it('a courier delivers by himself and the money goes to the till, but not for illegal shops', () => {
+    const { srv, run, pl, act, startDay, make } = setup();
+    startDay();
+    const b = make(0, 'scam');
+    act(0, 'hire', { role: 'courier' });
+    expect(b.courier).toBeFalsy();
+    b.type = 'carwash';
+    act(0, 'hire', { role: 'courier' });
+    expect(b.courier).toBe(true);
+    run(240);
+    expect(b.register).toBeGreaterThan(0);
+    expect(b.reviews.some((r) => r.k === 'r.delivery')).toBe(true);
+    expect(E.upcomingBills(b).courier).toBe(DELIVERY.courierCost);
+    void pl;
+  });
+});
+
+describe('taxi', () => {
+  it('a phone call, pick up with the taxi, drive to the destination, get paid', () => {
+    const { srv, run, pl, act, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    const b = make(0, 'taxi');
+    // the taxi is parked by the office
+    srv.cars.clear();
+    const taxi = srv.spawnCarFor(p);
+    expect(taxi.kind).toBe('taxi');
+    run(30);
+    const r = b.rides.find((x) => x.state === 'wait');
+    expect(r).toBeTruthy();
+    // on foot: no
+    act(0, 'taxiPick', { ride: r.id });
+    expect(r.state).toBe('wait');
+    p.x = taxi.x + 1; p.z = taxi.z;
+    act(0, 'carIn', { id: taxi.id });
+    expect(p.inCar).toBe(taxi.id);
+    const n = srv.npcs.get(r.npc);
+    srv.receive('c0', { t: 'p', x: n.x + 2, y: 0, z: n.z, ry: 0, a: 3, car: [n.x + 2, n.z, 0, 0, 100] });
+    act(0, 'taxiPick', { ride: r.id });
+    expect(r.state).toBe('aboard');
+    expect(srv.npcs.has(r.npc)).toBe(false);
+    const money = p.money;
+    srv.receive('c0', { t: 'p', x: r.tx, y: 0, z: r.tz, ry: 0, a: 3, car: [r.tx, r.tz, 0, 0, 100] });
+    act(0, 'taxiDrop');
+    expect(b.rides.includes(r)).toBe(false);
+    expect(p.money).toBeGreaterThanOrEqual(money + r.fare);
+    expect(p.today.sales).toBeGreaterThan(0);
+  });
+
+  it('customers at the office counter book a ride and wait by the taxi', () => {
+    const { srv, run, pl, startDay, make } = setup();
+    startDay();
+    const b = make(0, 'taxi');
+    b.cashier = true;
+    b.boosts.flyersDay = srv.day;
+    for (let t = 0; t < 380 && !b.rides.some((r) => r.via === 'office'); t += 5) run(5);
+    expect(b.rides.some((r) => r.via === 'office')).toBe(true);
+    void pl;
+  });
+});
+
+describe('mechanic', () => {
+  it('a car breaks down in town; holding E next to it fixes it for money', () => {
+    const { srv, run, pl, act, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    const b = make(0, 'mechanic');
+    run(40);
+    const k = b.breakdown;
+    expect(k).toBeTruthy();
+    expect(srv.publicState().breakdowns.length).toBe(1);
+    p.x = k.x + 1.5; p.z = k.z;
+    const money = p.money;
+    act(0, 'chStart', { kind: 'fix', target: k.id });
+    expect(p.channel?.kind).toBe('fix');
+    run(5);
+    expect(b.breakdown).toBe(null);
+    expect(p.money).toBe(money + k.reward);
+  });
+
+  it('buying a tune-up from a mechanic repairs your car', () => {
+    const { srv, pl, act, startDay, make } = setup({ players: 2 });
+    startDay();
+    const b = make(0, 'mechanic');
+    const c = pl(1);
+    c.money = 9000;
+    act(1, 'buyCar', {});
+    srv.carOf(c).hp = 20;
+    const [qx, qz] = plotToWorld(srv.plotOf(b), ...BIZ.queue[0]);
+    c.x = qx; c.z = qz;
+    act(1, 'buyFrom', { biz: b.id });
+    expect(srv.carOf(c).hp).toBe(100);
+    expect(c.buffs.tuneup).toBe(srv.day);
+  });
+});
+
+describe('dealer', () => {
+  it('starts the day wanted, finds buyers around town and earns a lot per deal', () => {
+    const { srv, run, pl, act, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    make(0, 'dealer');
+    run(DEAL.startDelay + 1);
+    expect(p.wanted).toBeGreaterThanOrEqual(2);
+    // keep the police away for the test
+    srv.police = [];
+    srv.dispatchPolice = () => {};
+    run(12);
+    expect(p.deals.length).toBeGreaterThan(0);
+    const d = p.deals[0];
+    const n = srv.npcs.get(d.id);
+    p.x = n.x + 1; p.z = n.z;
+    const money = p.money;
+    act(0, 'chStart', { kind: 'deal', target: n.id });
+    run(DEAL.time + 0.3);
+    expect(p.money).toBe(money + d.reward);
+    expect(p.today.crime).toBe(d.reward);
+  });
+});
+
+describe('branch and second floor', () => {
+  it('a contract buys a second building with its own customers and bills', () => {
+    const { srv, run, pl, act, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    const b = make(0, 'farmer');
+    p.money = 10000;
+    const used = new Set([...srv.biz.values()].map((x) => x.plot));
+    const free = srv.city.plots.find((x) => !used.has(x.index));
+    act(0, 'buyBranch', { plot: free.index });
+    expect(p.money).toBe(10000 - BRANCH.price);
+    const br = srv.biz.get(b.branchId);
+    expect(br.branchOf).toBe(b.id);
+    expect(br.cashier).toBe(true);
+    expect(br.reviews).toBe(b.reviews);
+    expect(E.upcomingBills(b).branch).toBeGreaterThan(0);
+    // a second buy is refused
+    act(0, 'buyBranch', { plot: free.index });
+    expect(p.money).toBe(10000 - BRANCH.price);
+    run(200);
+    expect(br.register).toBeGreaterThan(0);
+    // the branch is saved with its main shop
+    const back = new GameServer({ save: srv.serialize() });
+    expect(back.biz.get(br.id).branchOf).toBe(b.id);
+    expect(back.biz.get(br.id).reviews).toBe(back.biz.get(b.id).reviews);
+    expect(back.biz.get(b.id).branchId).toBe(br.id);
+    // the branch takings are banked at the end of the day
+    let money = 0;
+    while (srv.phase === 'day') { money = p.money + br.register + b.register; srv.tick(TICK); }
+    expect(srv.phase).toBe('pickup');
+    expect(p.money).toBe(money - (p.today.bills || 0));
+  });
+
+  it('the second floor needs level 2 and adds room, customers and bills', () => {
+    const { srv, pl, act, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    const b = make(0, 'gym');
+    p.money = 20000;
+    act(0, 'floor2');
+    expect(b.floors || 1).toBe(1);
+    act(0, 'level');
+    expect(b.level).toBe(2);
+    const cap = E.queueCapacity(b), attr = E.attractiveness(b, srv.day);
+    act(0, 'floor2');
+    expect(b.floors).toBe(2);
+    expect(E.queueCapacity(b)).toBe(cap + 1);
+    expect(E.attractiveness(b, srv.day)).toBeGreaterThan(attr);
+    expect(E.upcomingBills(b).floor).toBe(FLOOR2.bills);
+  });
+});
