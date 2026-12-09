@@ -1,0 +1,111 @@
+// Local driving: arcade car physics for the car you are driving (the host only receives the result).
+import * as THREE from 'three';
+import { CAR } from '../config.js';
+import { clamp, damp } from '../util.js';
+
+const CIRCLES = [-1.45, 0, 1.45]; // collision circles along the car (rear, middle, front)
+const R = 0.98;
+
+export class VehicleController {
+  constructor(input, camera) {
+    this.input = input;
+    this.camera = camera;
+    this.active = false;
+    this.id = null;
+    this.x = 0; this.z = 0; this.ry = 0; this.v = 0; this.hp = 100;
+    this.steerVis = 0;
+    this.camYaw = 0;
+    this.camPos = new THREE.Vector3();
+    this.crash = 0; // impact speed of the last crash (for sounds)
+  }
+
+  enter(car) {
+    this.active = true;
+    this.id = car.id;
+    this.x = car.x; this.z = car.z; this.ry = car.ry; this.v = 0; this.hp = car.hp ?? 100;
+    this.camYaw = 0;
+    this.snap = true;
+  }
+
+  exit() { this.active = false; this.id = null; this.v = 0; }
+
+  /** colliders(x, z, r) -> boxes; frozen: no input (dialogs, stun). */
+  update(dt, colliders, frozen = false) {
+    const inp = this.input;
+    const fw = !frozen && (inp.isDown('KeyW') || inp.isDown('ArrowUp'));
+    const bw = !frozen && (inp.isDown('KeyS') || inp.isDown('ArrowDown'));
+    const left = !frozen && (inp.isDown('KeyA') || inp.isDown('ArrowLeft'));
+    const right = !frozen && (inp.isDown('KeyD') || inp.isDown('ArrowRight'));
+    const hand = !frozen && inp.isDown('Space');
+    const broken = this.hp <= 0;
+    const top = CAR.maxSpeed * (this.hp < 30 ? 0.6 : 1) * (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight') ? 1.12 : 1);
+    let a = 0;
+    if (!broken && fw) a = this.v < -0.3 ? CAR.brake : CAR.accel * (1 - Math.max(0, this.v) / top);
+    else if (!broken && bw) a = this.v > 0.3 ? -CAR.brake : -CAR.accel * 0.6 * (1 - Math.max(0, -this.v) / CAR.reverse);
+    this.v += a * dt;
+    if (!fw && !bw) this.v = damp(this.v, 0, 0.9, dt);
+    if (hand) this.v = damp(this.v, 0, 3.2, dt);
+    this.v -= this.v * 0.04 * dt;
+    this.v = clamp(this.v, -CAR.reverse, top);
+    // steering: needs some speed, softer at high speed, sharper with the handbrake
+    const steerIn = (left ? 1 : 0) - (right ? 1 : 0);
+    this.steerVis = damp(this.steerVis, steerIn, 10, dt);
+    const sp = Math.abs(this.v);
+    const grip = Math.min(1, sp / 5) * (1 - 0.4 * Math.min(1, sp / CAR.maxSpeed)) * (hand ? 1.5 : 1);
+    this.ry += this.steerVis * CAR.steer * grip * Math.sign(this.v) * dt;
+    // move with collisions (three circles along the body)
+    const fx = Math.sin(this.ry), fz = Math.cos(this.ry);
+    const steps = Math.max(1, Math.ceil((sp * dt) / 0.4));
+    let hitSpeed = 0;
+    for (let s = 0; s < steps; s++) {
+      this.x += (fx * this.v * dt) / steps;
+      this.z += (fz * this.v * dt) / steps;
+      const cols = colliders(this.x, this.z, 4);
+      let pushX = 0, pushZ = 0, hits = 0;
+      for (const off of CIRCLES) {
+        const cx = this.x + fx * off, cz = this.z + fz * off;
+        for (const c of cols) {
+          if ((c.h ?? 9) < 0.5 || c.y0 > 1.2) continue;
+          const px = Math.max(c.x0, Math.min(cx, c.x1)), pz = Math.max(c.z0, Math.min(cz, c.z1));
+          const dx = cx - px, dz = cz - pz, d2 = dx * dx + dz * dz;
+          if (d2 >= R * R) continue;
+          const d = Math.sqrt(d2) || 0.0001;
+          const push = R - d;
+          pushX += d2 > 1e-8 ? (dx / d) * push : 0;
+          pushZ += d2 > 1e-8 ? (dz / d) * push : 0;
+          if (d2 <= 1e-8) { pushX -= fx * push; pushZ -= fz * push; }
+          hits++;
+        }
+      }
+      if (hits) {
+        this.x += pushX / Math.max(1, hits / 2);
+        this.z += pushZ / Math.max(1, hits / 2);
+        // head-on: bounce back a little; scraping along a wall keeps some speed
+        const n = Math.hypot(pushX, pushZ) || 1;
+        const along = Math.abs((pushX / n) * fx + (pushZ / n) * fz);
+        if (along > 0.5 && Math.abs(this.v) > 2) { hitSpeed = Math.max(hitSpeed, Math.abs(this.v)); this.v *= -0.25; } else this.v *= 0.96;
+      }
+    }
+    if (hitSpeed > 6) this.hp = Math.max(0, this.hp - (hitSpeed - 5) * 2.2);
+    this.crash = hitSpeed;
+    return { moving: sp > 0.3 };
+  }
+
+  /** Chase camera behind the car; the mouse can look around and it drifts back behind. */
+  updateCamera(dt, look, rayHit) {
+    this.camYaw = (this.camYaw - look.x) * Math.exp(-dt * (Math.abs(this.v) > 3 ? 1.6 : 0.2));
+    this.camYaw = clamp(this.camYaw, -2.6, 2.6);
+    const yaw = this.ry + Math.PI + this.camYaw;
+    const dist = 7.4, h = 2.9;
+    const target = new THREE.Vector3(this.x, 1.3, this.z);
+    const dir = new THREE.Vector3(Math.sin(yaw), 0.36, Math.cos(yaw)).normalize();
+    let want = dist;
+    const hit = rayHit ? rayHit(target, dir, dist) : null;
+    if (hit != null) want = Math.max(1.6, hit - 0.3);
+    const desired = target.clone().addScaledVector(dir, want);
+    desired.y = Math.max(desired.y, h * (want / dist));
+    if (this.snap) { this.camPos.copy(desired); this.snap = false; } else this.camPos.lerp(desired, 1 - Math.exp(-dt * 8));
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.x + Math.sin(this.ry) * 2, 1.2, this.z + Math.cos(this.ry) * 2);
+  }
+}

@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { LOBBY, vanToWorld } from '../sim/lobbylayout.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { LOBBY, vanToWorld, BAT_RACK } from '../sim/lobbylayout.js';
 import { roundRect } from './materials.js';
 import { makeVan } from './props.js';
 import { Batcher } from './batch.js';
@@ -164,6 +165,13 @@ function posterTexture(title, sub, bg, fg, accent) {
   return tex(c);
 }
 
+/** A foam bat standing on its knob: handle at the bottom, fat barrel on top (local y up, 0..0.95). */
+export function batGeometry() {
+  const pts = [[0, 0], [0.05, 0], [0.055, 0.03], [0.035, 0.05], [0.032, 0.3], [0.05, 0.45], [0.085, 0.65], [0.095, 0.88], [0.07, 0.94], [0, 0.95]]
+    .map(([x, y]) => new THREE.Vector2(x, y));
+  return new THREE.LatheGeometry(pts, 14);
+}
+
 function mirrorTexture() {
   const [c, g] = canvas(256, 512);
   const grd = g.createLinearGradient(0, 0, 256, 512);
@@ -225,6 +233,7 @@ export class LobbyView {
     this.buildShop();
     this.buildWorkshop();
     this.buildDecor();
+    this.buildBatRack();
     this.buildVan();
     for (const [b, m] of [[this.paint, this.mats.paint], [this.metal, this.mats.metal], [this.soft, this.mats.soft]]) {
       if (b.count) this.root.add(b.build(m, { cast: true }));
@@ -252,7 +261,7 @@ export class LobbyView {
       metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.0 }),
       soft: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }),
       leather: new THREE.MeshStandardMaterial({ color: '#7b3f24', roughness: 0.45, metalness: 0.05, envMapIntensity: 0.5 }),
-      mirror: new THREE.MeshBasicMaterial({ map: mirrorTexture() }),
+      mirror: new THREE.MeshBasicMaterial({ map: mirrorTexture(), transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending }),
       glass: new THREE.MeshStandardMaterial({ color: '#9fc6e8', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.25, envMapIntensity: 1.2 }),
       bulb: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe2a8').multiplyScalar(2.2), toneMapped: false }),
       led: new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff3d6').multiplyScalar(1.6), toneMapped: false }),
@@ -517,10 +526,16 @@ export class LobbyView {
     ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#8338ec', '#f8f9fa'].forEach((c, i) => {
       this.soft.box(rx, 1.4, rz - 0.9 + i * 0.36, 0.55, 0.85, 0.08, c);
     });
-    // full-length mirror
+    // full-length mirror: a real reflection of the room (and of you)
     const mx = LOBBY.mirror.x, mz = LOBBY.mirror.z;
-    p.box(mx, 1.4, mz, 0.1, 2.6, 1.35, '#c9a227');
-    this.mesh(new THREE.PlaneGeometry(1.15, 2.4), this.mats.mirror, mx + 0.06, 1.4, mz, { ry: Math.PI / 2, cast: false });
+    mt.box(mx, 1.45, mz, 0.1, 2.75, 1.75, '#c9a227');
+    mt.box(mx + 0.02, 0.05, mz, 0.3, 0.1, 1.9, '#8a6d1a');
+    this.mirror = new Reflector(new THREE.PlaneGeometry(1.55, 2.55), { textureWidth: 1024, textureHeight: 1024, color: 0x7a7f86, clipBias: 0.003, multisample: 2 });
+    this.mirror.position.set(mx + 0.065, 1.45, mz);
+    this.mirror.rotation.y = Math.PI / 2;
+    this.root.add(this.mirror);
+    // a faint sheen on the glass so it still reads as a mirror from the side
+    this.mesh(new THREE.PlaneGeometry(1.55, 2.55), this.mats.mirror, mx + 0.07, 1.45, mz, { ry: Math.PI / 2, cast: false });
     this.wardrobeSign = this.wallSign(t('lobby.wardrobe'), 'hanger', '#ffd23f', -W + 0.06, 3.4, wz, Math.PI / 2);
   }
 
@@ -585,6 +600,30 @@ export class LobbyView {
       this.mesh(drum, m, x, 0.65, z);
       for (const y of [0.35, 0.95]) this.mesh(ring, m, x, y, z, { cast: false });
     }
+  }
+
+  // ------------------------------------------------------------------ foam bats (take one with E, hit friends with the mouse)
+  buildBatRack() {
+    const mt = this.metal, p = this.paint;
+    const bx = BAT_RACK.x, bz = BAT_RACK.z;
+    // a low wooden stand with a crossbar and four slots
+    this.mesh(new RoundedBoxGeometry(1.2, 0.12, 0.7, 2, 0.03), this.mats.woodDark, bx, 0.06, bz - 0.05);
+    for (const dx of [-0.55, 0.55]) mt.box(bx + dx, 0.62, bz - 0.3, 0.06, 1.1, 0.06, '#2b2d38');
+    mt.box(bx, 1.14, bz - 0.3, 1.2, 0.06, 0.08, '#2b2d38');
+    const bat = batGeometry();
+    const cols = ['#ff4fd8', '#39b8ff', '#ffd23f', '#2ec27e'];
+    const foam = cols.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 }));
+    cols.forEach((c, i) => {
+      const m = this.mesh(bat, foam[i], bx - 0.42 + i * 0.28, 0.12, bz - 0.12, { cast: true });
+      m.rotation.set(-0.22, 0.2 * (i - 1.5), 0.05 * (i - 1.5));
+    });
+    // a little sign: FOAM BATS
+    const [c, g] = canvas(512, 128);
+    g.fillStyle = '#16121f'; roundRect(g, 4, 4, 504, 120, 26); g.fill();
+    g.strokeStyle = '#ff4fd8'; g.lineWidth = 6; roundRect(g, 12, 12, 488, 104, 22); g.stroke();
+    g.fillStyle = '#ffffff'; g.font = `58px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t('lobby.bats'), 256, 68);
+    this.batSign = this.mesh(new THREE.PlaneGeometry(1.5, 0.375), new THREE.MeshBasicMaterial({ map: tex(c), transparent: true, toneMapped: false }), bx, 1.75, -D + 0.07, { cast: false });
+    void p;
   }
 
   // ------------------------------------------------------------------ the rest: arcade, posters, clock, cooler...

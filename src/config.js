@@ -147,6 +147,7 @@ export const POLICE = {
   patrolSpeed: 1.7,
   chaseSpeed: 6.0,          // + chasePerStar for each star: faster than jogging, slower than sprinting
   chasePerStar: 0.35,
+  carSpeed: 14,             // from 2 stars, officers far away come by car (faster when you drive too)
   arrestRange: 1.5,
   arrestTime: 0.9,
   sightRange: 36,
@@ -159,6 +160,15 @@ export const POLICE = {
 };
 
 export const MOVE = { walk: 4.4, run: 7.8, jump: 6.6, gravity: 18 };
+
+// Cars: bought from the phone, parked next to your shop every morning.
+export const CAR = {
+  price: 1800, repairCost: 250, maxSpeed: 19, reverse: 6, accel: 9.5, brake: 26, steer: 2.4,
+  colors: ['#ff6a00', '#7b2ff7', '#00b4a6', '#e63946', '#ffd000', '#2f6bff', '#ff3d9a', '#1b1b22', '#f1f1f1'],
+  parkLocal: [9.1, 4.6], // plot-local parking spot beside the shop
+};
+// Stun (bats in the lobby, police tasers) and grabbing a stunned person.
+export const STUN = { seconds: 2, batRange: 2.1, batCooldown: 0.8, grabRange: 2.3, grabMax: 5, taserRange: 9, taserCooldown: 3.5 };
 
 // Cosmetics. cost > 0 means it must be unlocked with gold tokens.
 export const COSMETICS = {

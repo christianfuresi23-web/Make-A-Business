@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toon, glow, textTexture, basic } from './materials.js';
 import { compactGroup } from './batch.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const G = {};
 const geo = (k, make) => G[k] || (G[k] = make());
@@ -102,26 +103,177 @@ export function makeVan() {
   return out;
 }
 
-const CAR_COLORS = ['#e63946', '#f1faee', '#457b9d', '#ffb703', '#2a9d8f', '#8338ec', '#fb8500', '#adb5bd', '#264653', '#ff70a6'];
+const CAR_COLORS = ['#ff6a00', '#7b2ff7', '#00b4a6', '#e63946', '#ffd000', '#2f6bff', '#ff3d9a', '#f1f1f1', '#1b1b22', '#9bff3d'];
 
-export function makeCar(color = null, police = false) {
-  const g = new THREE.Group();
-  const c = police ? '#f8f9fa' : color || CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
-  mesh(g, geo('carBody', () => new RoundedBoxGeometry(1.9, 0.75, 4.2, 3, 0.25)), c, 0, 0.75, 0);
-  mesh(g, geo('carCabin', () => new RoundedBoxGeometry(1.65, 0.7, 2.2, 3, 0.25)), c, 0, 1.38, -0.25);
-  mesh(g, geo('carGlass', () => new THREE.BoxGeometry(1.68, 0.48, 2.0)), '#22313f', 0, 1.42, -0.25, null, false);
+// ---- smooth sports car (shared geometries, cached materials)
+function profileShape(pts) {
+  const sh = new THREE.Shape();
+  sh.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i];
+    if (p.length === 4) sh.quadraticCurveTo(p[0], p[1], p[2], p[3]); else sh.lineTo(p[0], p[1]);
+  }
+  sh.closePath();
+  return sh;
+}
+/**
+ * Extrudes a side profile (z forward, y up) across the car's width with soft rounded edges, then shapes it:
+ * narrower nose and tail seen from above, sides leaning in towards the roof (no boxy slab sides).
+ */
+function extrudeSide(name, pts, width, bevel, { lean = 0.12, taper = 0.24, top = 0.55 } = {}) {
+  return geo(name, () => {
+    const g = new THREE.ExtrudeGeometry(profileShape(pts), { depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 6, curveSegments: 18, steps: 1 });
+    g.translate(0, 0, -(width - bevel * 2) / 2);
+    g.rotateY(Math.PI / 2); // profile x -> world z (front), extrusion -> world x (width)
+    const pos = g.attributes.position;
+    const sm = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const k = 1 - taper * sm(1.15, 2.35, Math.abs(z)) - lean * sm(top, top + 0.7, y);
+      pos.setX(i, x * k);
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+}
+const BODY_PTS = [
+  [-2.16, 0.3], [-2.27, 0.48, -2.22, 0.66], [-2.05, 0.8], [-1.3, 0.86], [0.9, 0.84], [1.7, 0.78, 2.2, 0.58], [2.36, 0.42, 2.2, 0.3],
+  [1.92, 0.3], [1.92, 0.9, 1.38, 0.9], [0.84, 0.9, 0.84, 0.3], [-0.84, 0.3], [-0.84, 0.9, -1.38, 0.9], [-1.92, 0.9, -1.92, 0.3],
+];
+const CABIN_PTS = [[-1.42, 0.82], [-0.82, 1.2, -0.22, 1.22], [0.32, 1.22], [0.78, 1.2, 1.2, 0.84], [-1.3, 0.8]];
+const ROOF_PTS = [[-0.98, 1.1], [-0.55, 1.255, -0.15, 1.262], [0.25, 1.262], [0.5, 1.25, 0.66, 1.15], [0.52, 1.12], [-0.9, 1.06]];
+
+const carMats = new Map();
+function paintMat(color, irid = false) {
+  const k = `${color}|${irid}`;
+  let m = carMats.get(k);
+  if (!m) {
+    m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.45, roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.1 });
+    if (irid) { m.iridescence = 1; m.iridescenceIOR = 1.6; m.iridescenceThicknessRange = [200, 900]; }
+    carMats.set(k, m);
+  }
+  return m;
+}
+const CAR_GLASS = new THREE.MeshPhysicalMaterial({ color: '#0b1622', metalness: 0.3, roughness: 0.04, clearcoat: 1, envMapIntensity: 1.4 });
+const CAR_DARK = new THREE.MeshStandardMaterial({ color: '#141418', roughness: 0.55, metalness: 0.2 });
+const CAR_TYRE = new THREE.MeshStandardMaterial({ color: '#111114', roughness: 0.85 });
+const CAR_RIM = new THREE.MeshStandardMaterial({ color: '#c9ced6', metalness: 0.95, roughness: 0.22, envMapIntensity: 1.2 });
+const CAR_LED = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e8f6ff').multiplyScalar(1.6), toneMapped: false });
+const CAR_TAIL = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1e3c').multiplyScalar(1.4), toneMapped: false });
+
+// slot name -> material for a car; 'paint' and 'paint2' (roof on police cars) depend on the car
+const SLOT_MAT = { glass: CAR_GLASS, dark: CAR_DARK, tyre: CAR_TYRE, rim: CAR_RIM, led: CAR_LED, tail: CAR_TAIL };
+
+/** Builds the pieces of a car tagged by slot, then merges each slot into one geometry (cached per variant). */
+function carSlots(variant, wheelsIn) {
+  const key = `${variant}|${wheelsIn}`;
+  if (geo.cache?.[key]) return geo.cache[key];
+  const parts = {};
+  const put = (slot, geometry, x = 0, y = 0, z = 0, rot = null) => {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rot || [0, 0, 0])));
+    m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1));
+    let g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    g.applyMatrix4(m);
+    (parts[slot] ||= []).push(g);
+  };
+  put('paint', extrudeSide('carBody3', BODY_PTS, 1.96, 0.12, { lean: 0.14, taper: 0.26, top: 0.5 }));
+  put('glass', extrudeSide('carCabin3', CABIN_PTS, 1.6, 0.06, { lean: 0.26, taper: 0.1, top: 0.85 }));
+  put(variant === 'police' ? 'paint2' : 'paint', extrudeSide('carRoof3', ROOF_PTS, 1.4, 0.05, { lean: 0.05, taper: 0.05, top: 1.1 }));
+  put('dark', geo('carUnder', () => new THREE.BoxGeometry(1.6, 0.16, 3.7)), 0, 0.26, 0);
+  put('dark', geo('carGrille2', () => new RoundedBoxGeometry(1.1, 0.12, 0.12, 2, 0.05)), 0, 0.4, 2.25);
+  put('dark', geo('carSplitter', () => new RoundedBoxGeometry(1.5, 0.05, 0.3, 2, 0.02)), 0, 0.28, 2.2);
   for (const side of [-1, 1]) {
-    mesh(g, geo('carLight', () => new THREE.BoxGeometry(0.36, 0.16, 0.05)), glow('#fff3b0', 1.0), 0.6 * side, 0.85, 2.11, null, false);
-    mesh(g, geo('carTail', () => new THREE.BoxGeometry(0.36, 0.16, 0.05)), glow('#d00000', 0.7), 0.6 * side, 0.85, -2.11, null, false);
+    put('led', geo('carHL2', () => new RoundedBoxGeometry(0.46, 0.05, 0.1, 2, 0.02)), 0.58 * side, 0.64, 2.14, [0, -0.32 * side, 0.12 * side]);
+    put('dark', geo('carVent', () => new RoundedBoxGeometry(0.06, 0.14, 0.5, 2, 0.02)), 0.86 * side, 0.55, 0.45);
+    put('paint', geo('carMirror', () => new RoundedBoxGeometry(0.2, 0.12, 0.16, 2, 0.05)), 0.86 * side, 0.98, 0.7);
   }
-  if (police) {
-    mesh(g, geo('copStripe', () => new THREE.BoxGeometry(1.94, 0.2, 3.6)), '#1d3557', 0, 0.82, 0, null, false);
-    const bar = new THREE.Group(); bar.position.set(0, 1.8, -0.25); g.add(bar);
-    g.userData.lightR = mesh(bar, geo('copR', () => new THREE.BoxGeometry(0.5, 0.16, 0.3)), glow('#ff2d2d', 1.5), -0.28, 0, 0, null, false);
-    g.userData.lightB = mesh(bar, geo('copB', () => new THREE.BoxGeometry(0.5, 0.16, 0.3)), glow('#2d6bff', 1.5), 0.28, 0, 0, null, false);
+  put('tail', geo('carTailBar2', () => new RoundedBoxGeometry(1.4, 0.05, 0.08, 2, 0.02)), 0, 0.72, -2.18);
+  put('dark', geo('carDiffuser', () => new RoundedBoxGeometry(1.3, 0.12, 0.2, 2, 0.04)), 0, 0.3, -2.12);
+  if (variant === 'police') put('paint2', geo('copStripe3', () => new THREE.BoxGeometry(1.92, 0.14, 2.4)), 0, 0.6, -0.1);
+  if (variant === 'taxi') for (let k = 0; k < 6; k++) for (const side of [-1, 1]) put('dark', geo('taxiCheck', () => new THREE.BoxGeometry(0.02, 0.1, 0.22)), 0.9 * side, 0.6, -1.3 + k * 0.45);
+  if (wheelsIn) for (const x of [-0.84, 0.84]) for (const z of [-1.38, 1.38]) wheelParts(put, x, 0.38, z);
+  const out = {};
+  for (const [slot, list] of Object.entries(parts)) { out[slot] = mergeGeometries(list); out[slot].computeBoundingSphere(); for (const g of list) g.dispose(); }
+  (geo.cache ||= {})[key] = out;
+  return out;
+}
+
+function wheelParts(put, x, y, z) {
+  put('tyre', geo('carTyre2', () => { const g = new THREE.TorusGeometry(0.27, 0.12, 14, 28); g.rotateY(Math.PI / 2); return g; }), x, y, z);
+  put('rim', geo('carRim2', () => { const g = new THREE.CylinderGeometry(0.25, 0.25, 0.18, 24); g.rotateZ(Math.PI / 2); return g; }), x, y, z);
+  put('dark', geo('carHub', () => { const g = new THREE.CylinderGeometry(0.09, 0.09, 0.2, 12); g.rotateZ(Math.PI / 2); return g; }), x, y, z);
+  for (let k = 0; k < 6; k++) put('dark', geo('carSpoke2', () => new THREE.BoxGeometry(0.04, 0.21, 0.03)), x + 0.095 * Math.sign(x || 1), y, z, [(k / 6) * Math.PI * 2, 0, 0]);
+}
+
+function wheelGroup() {
+  geo.cache ||= {};
+  if (!geo.cache.wheelOnly) {
+    const parts = {};
+    const put = (slot, geometry, x = 0, y = 0, z = 0, rot = null) => {
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rot || [0, 0, 0]))), new THREE.Vector3(1, 1, 1));
+      let g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+      for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
+      g.applyMatrix4(m);
+      (parts[slot] ||= []).push(g);
+    };
+    wheelParts(put, 0, 0, 0);
+    geo.cache.wheelOnly = Object.fromEntries(Object.entries(parts).map(([k, l]) => [k, mergeGeometries(l)]));
   }
-  wheels(g, [-0.92, 0.92], [-1.35, 1.35], 0.36, 0.36);
-  return compactGroup(g, { keep: police ? [g.userData.lightR.parent] : [] });
+  const w = new THREE.Group();
+  for (const [slot, g] of Object.entries(geo.cache.wheelOnly)) { const m = new THREE.Mesh(g, SLOT_MAT[slot]); m.castShadow = true; w.add(m); }
+  return w;
+}
+
+/**
+ * A sleek cartoon sports car (z forward). opts: { police, taxi, iridescent, wheels: 'dynamic' }.
+ * userData: { wheels (spinning wheels when dynamic), lightR/lightB (police), paint }
+ */
+export function makeCar(color = null, opts = {}) {
+  if (typeof opts === 'boolean') opts = { police: opts };
+  const variant = opts.police ? 'police' : opts.taxi ? 'taxi' : 'plain';
+  const dynamic = opts.wheels === 'dynamic';
+  const slots = carSlots(variant, !dynamic);
+  const g = new THREE.Group();
+  const c = opts.police ? '#f4f6fb' : opts.taxi ? '#ffcc00' : color || CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
+  const irid = opts.iridescent ?? (!opts.police && !opts.taxi && Math.random() < 0.18);
+  const paint = paintMat(c, irid);
+  for (const [slot, gg] of Object.entries(slots)) {
+    const mat = slot === 'paint' ? paint : slot === 'paint2' ? paintMat('#1d3557') : SLOT_MAT[slot];
+    const m = new THREE.Mesh(gg, mat);
+    m.castShadow = slot !== 'led' && slot !== 'tail';
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  if (opts.police) {
+    const bar = new THREE.Group(); bar.position.set(0, 1.34, -0.1); g.add(bar);
+    const lr = new THREE.Mesh(geo('copR2', () => new RoundedBoxGeometry(0.5, 0.14, 0.28, 2, 0.05)), glow('#ff2d2d', 1.6).clone());
+    const lb = new THREE.Mesh(geo('copB2', () => new RoundedBoxGeometry(0.5, 0.14, 0.28, 2, 0.05)), glow('#2d6bff', 1.6).clone());
+    lr.position.x = -0.28; lb.position.x = 0.28;
+    bar.add(lr, lb);
+    g.userData.lightR = lr; g.userData.lightB = lb;
+  }
+  if (opts.taxi) {
+    const tex = textTexture(['TAXI'], { w: 256, h: 96, bg: '#1b1530', fg: '#ffcc00', border: '#ffcc00', radius: 20 });
+    const sign = new THREE.Mesh(geo('taxiSign', () => new RoundedBoxGeometry(0.7, 0.24, 0.3, 2, 0.06)), new THREE.MeshBasicMaterial({ map: tex }));
+    sign.position.set(0, 1.4, -0.05);
+    g.add(sign);
+  }
+  const wheels = [];
+  if (dynamic) {
+    for (const x of [-0.84, 0.84]) for (const z of [-1.38, 1.38]) {
+      const w = wheelGroup();
+      w.position.set(x, 0.38, z);
+      g.add(w);
+      wheels.push(w);
+    }
+  }
+  g.userData.wheels = wheels;
+  g.userData.paint = paint;
+  g.name = opts.police ? 'policeCar' : 'car';
+  return g;
 }
 
 export function makeTree(scale = 1, color = '#52b788') {

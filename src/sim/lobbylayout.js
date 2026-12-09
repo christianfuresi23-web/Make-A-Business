@@ -10,6 +10,9 @@ export const LOBBY = {
   board: { x: -2, z: -12.7, ry: 0 },
 };
 
+/** Rack with the foam bats (stun your friends in the lobby). */
+export const BAT_RACK = { x: 6.9, z: -12.1 };
+
 /**
  * The van in its own space (unscaled, +z = front, the sliding door is on the right = -x side).
  * The renderer builds the van from these numbers and the colliders below match them.
@@ -95,8 +98,9 @@ export function lobbyColliders() {
     { x0: W - 1.3, z0: -11.5, x1: W, z1: -5.5, h: 1.1 },
     { x0: 12.3, z0: 8.2, x1: 17.2, z1: 12.4, h: 2 },
     { x0: -17.6, z0: 9.4, x1: -13.4, z1: 12.6, h: 1.4 },
-    // arcade cabinet
+    // arcade cabinet and the bat rack
     { x0: 4.2, z0: -12.6, x1: 5.6, z1: -11.4, h: 2.2 },
+    { x0: BAT_RACK.x - 0.6, z0: BAT_RACK.z - 0.45, x1: BAT_RACK.x + 0.6, z1: BAT_RACK.z + 0.35, h: 1.3 },
   ];
 }
 
