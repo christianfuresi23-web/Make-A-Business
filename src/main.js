@@ -12,6 +12,7 @@ import { MainMenu } from './ui/menu.js';
 import { hostGame, joinGame } from './game/session.js';
 import { h } from './ui/dom.js';
 import { icon, preloadIconImages } from './ui/icons.js';
+import { checkForUpdate } from './ui/update.js';
 import { MAP_ICONS } from './ui/maprender.js';
 
 const NAMES = ['Boss', 'Tycoon', 'Capo', 'Mogul', 'Shark', 'Jefe'];
@@ -49,6 +50,8 @@ class App {
     });
     document.documentElement.lang = getLanguage();
     this.showMenu();
+    // desktop .exe: is there a newer version on GitHub?
+    setTimeout(() => checkForUpdate(this.uiRoot), 1500);
     this.last = performance.now();
     requestAnimationFrame((now) => this.loop(now));
   }

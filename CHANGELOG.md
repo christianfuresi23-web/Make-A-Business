@@ -1,5 +1,9 @@
 # Novità
 
+## v0.7.0
+
+- Aggiornamento automatico: all'avvio il gioco controlla se su GitHub c'è una Release più nuova e mostra «Nuova versione disponibile! Aggiorna ora!». Cliccando, scarica il nuovo .exe nella stessa cartella, si chiude, toglie la versione vecchia e riparte con quella nuova. I salvataggi restano
+
 ## v0.6.0
 
 - I lavoretti extra pagano di più se il livello della tua attività è alto: +10% a livello (livello 10 = +90%). Il livello è di quella partita: in una nuova riparti da 1

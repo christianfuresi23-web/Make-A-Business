@@ -22,6 +22,12 @@ Il gioco è **gratuito** ed è disponibile in **italiano, inglese e spagnolo**.
 
 I salvataggi restano sul tuo PC (cartella `%APPDATA%\Make A Business`).
 
+### Aggiornamenti
+
+Dalla versione 0.7.0 il gioco si aggiorna da solo: all'avvio, se su GitHub c'è una Release più nuova, compare
+**«Nuova versione disponibile! Aggiorna ora!»**. Con un clic scarica il nuovo .exe nella stessa cartella, si chiude e riparte
+con la versione nuova (i salvataggi restano). Serve che il repository sia pubblico e che la versione sia pubblicata come Release.
+
 ## Comandi
 
 | Tasto | Azione |

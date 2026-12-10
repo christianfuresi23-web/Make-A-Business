@@ -405,3 +405,9 @@ body > .loading { z-index: 50; }
 .dash.nitro .speed .needle { stroke: #4cc9f0; filter: drop-shadow(0 0 5px #4cc9f0); }
 .dash.limiter .gear { color: #ff4d4d; text-shadow: 0 0 10px rgba(255,77,77,0.9); }
 .preview-box.big canvas { height: 220px; }
+.upd-overlay { z-index: 50; }
+.panel.upd { max-width: 520px; text-align: center; }
+.panel.upd p { font-weight: 700; font-size: 16px; }
+.upd-bar { height: 16px; border: 3px solid var(--ink); border-radius: 10px; overflow: hidden; background: #fff; margin: 10px 0 6px; }
+.upd-bar div { height: 100%; width: 0; background: var(--green); transition: width 0.2s; }
+.upd-status { font-weight: 800; min-height: 22px; margin-bottom: 10px; }
