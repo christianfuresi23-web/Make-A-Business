@@ -85,15 +85,17 @@ export class Phone {
   /** Only re-render an app when the data it shows has changed (keeps sliders and the 3D preview stable). */
   appKey() {
     const c = this.c, me = c.mine || {}, b = c.myBiz() || {}, st = c.state || {};
+    const brp = me.branch && (st.biz || []).find((x) => x.id === me.branch.id);
+    const branchKey = brp ? [brp.level, brp.decor, brp.floors, brp.guard, brp.alarm] : null;
     const k = {
       null: [st.day],
       bank: [me.money, me.biz?.register, me.today, b.cashier, b.guard, st.day],
-      building: [b.level, b.decor, me.money, this.sel, b.floors, b.luxury, me.biz?.xp?.total],
-      staff: [b.cashier, b.guard, b.alarm, b.type, b.courier],
+      building: [b.level, b.decor, me.money, this.sel, b.floors, b.luxury, me.biz?.xp?.total, this.site, branchKey],
+      staff: [b.cashier, b.guard, b.alarm, b.type, b.courier, this.site, branchKey],
       reviews: [me.biz?.nReviews, me.biz?.rating, me.biz?.reviews?.length],
 
       map: [],
-      jobs: [me.contract, me.offers, me.channel?.kind],
+      jobs: [me.contract, me.offers, me.channel?.kind, me.bigOffer, !!me.branch],
       bag: [c.app.profile.items, me.buffs, me.shoesDay, me.maskDay, me.lawyerShield, c.phase],
       city: [(st.biz || []).map((x) => [x.id, x.level, x.pausedUntil, x.ownerOnline, x.price, x.ownerName])],
       garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type, me.carTune, me.carModel, this.carPick],
@@ -135,7 +137,7 @@ export class Phone {
     if (b && me.biz) {
       const T = BUSINESS_TYPES[b.type];
       if (T.kind === 'shop') body.append(h('div.card', h('div.k', t('bank.register')), h('div.v', formatMoney(me.biz.register)), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('bank.registerNote'))));
-      const up = E.upcomingBills(b);
+      const up = E.upcomingBills(b, me.branch && st.biz.find((x) => x.id === me.branch.id));
       const days = E.daysUntilBills(st.day);
       body.append(h('div.card',
         h('div', { style: { fontWeight: 900, marginBottom: '4px' } }, days === 0 ? [icon('warning'), ' ', t('bank.billsToday')] : t('bank.nextBills', { n: days })),
@@ -155,8 +157,21 @@ export class Phone {
       rows.length ? rows.map(([k, v]) => h('div.line', h('span', t(k)), h('span', { style: { color: v < 0 ? '#c1121f' : '#0b8a4a' } }, `${v > 0 ? '+' : ''}${formatMoney(v)}`))) : h('div.muted', t('bank.noLog'))));
   }
 
+  /** Main shop or branch: a switch at the top of the Building and Staff apps when you own a branch. */
+  pickSite(body) {
+    const c = this.c, main = c.myBiz(), me = c.mine || {};
+    const br = me.branch && c.state?.biz.find((x) => x.id === me.branch.id);
+    if (!main || !br) { this.site = 'main'; return { b: main, site: 'main', main }; }
+    const site = this.site === 'branch' ? 'branch' : 'main';
+    body.append(h('div.seg', ['main', 'branch'].map((k) => h(`button.btn.small${k === site ? '.on' : '.white'}`, {
+      on: { click: () => { this.site = k; this.sel = null; this.disposePreview(); this.render(); } },
+    }, t(`site.${k}`)))));
+    return { b: site === 'branch' ? br : main, site, main };
+  }
+
   app_building(body) {
-    const c = this.c, b = c.myBiz(), me = c.mine;
+    const c = this.c, me = c.mine;
+    const { b, site } = this.pickSite(body);
     if (!b) { body.append(h('div.card', t('building.noBiz'))); return; }
     const next = E.nextLevelCost(b.level);
     const opts = [];
@@ -183,7 +198,7 @@ export class Phone {
           xp.level < LUXURY.level ? t('luxury.locked', { n: LUXURY.level }) : t('luxury.buy', { c: formatMoney(LUXURY.cost) })) : null));
     }
     body.append(h('div', { style: { fontWeight: 900 } }, `${t('building.level', { n: b.level })} / ${LEVELS.length}`), h('div.preview-box', canvas, lbl));
-    const state = { type: b.type, level: b.level, decor: [...b.decor], cashier: b.cashier, guard: b.guard, alarm: b.alarm, floors: b.floors || 1, courier: b.courier, luxury: b.luxury, signLines: [t(`biz.${b.type}`).toUpperCase(), t('city.owner', { n: b.ownerName })] };
+    const state = { type: b.type, level: b.level, decor: [...b.decor], cashier: b.cashier, guard: b.guard, alarm: b.alarm, floors: b.floors || 1, courier: b.courier, luxury: b.luxury, signLines: [t(`biz.${b.type}`).toUpperCase(), t(site === 'branch' ? 'city.branch' : 'city.owner', { n: b.ownerName })] };
     if (sel && !sel.owned) { if (sel.id === 'level') state.level++; else if (sel.id === 'floor2') state.floors = 2; else state.decor.push(sel.id); }
     this.disposePreview();
     const stage = new PreviewStage(canvas, { distance: 30, height: 15, target: new THREE.Vector3(0, 2, -1.5) });
@@ -200,16 +215,18 @@ export class Phone {
     if (sel && !sel.owned) {
       body.append(h('button.btn.green', {
         disabled: (me?.money || 0) < sel.cost || !!sel.locked,
-        on: { click: () => { c.action(sel.id === 'level' ? 'level' : sel.id === 'floor2' ? 'floor2' : 'decor', sel.id === 'level' || sel.id === 'floor2' ? {} : { id: sel.id }); this.sel = null; setTimeout(() => this.refresh(), 250); } },
+        on: { click: () => { c.action(sel.id === 'level' ? 'level' : sel.id === 'floor2' ? 'floor2' : 'decor', sel.id === 'level' || sel.id === 'floor2' ? { site } : { id: sel.id, site }); this.sel = null; setTimeout(() => this.refresh(), 250); } },
       }, t('building.buy', { c: formatMoney(sel.cost) })));
     }
   }
 
   app_staff(body) {
     const c = this.c, b = c.myBiz();
+    const { b: sb, site } = this.pickSite(body);
     if (!b) { body.append(h('div.card', t('building.noBiz'))); return; }
     const T = BUSINESS_TYPES[b.type];
-    if (T.kind !== 'shop') body.append(h('div.card', t('staff.notShop')));
+    if (site === 'branch') body.append(h('div.card', h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('site.branchStaff'))));
+    else if (T.kind !== 'shop') body.append(h('div.card', t('staff.notShop')));
     else {
       body.append(h('div.card',
         h('div.row', h('div.bigico', icon('staff')), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.cashier')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.cashier.d', { c: formatMoney(T.cashier) })))),
@@ -217,7 +234,7 @@ export class Phone {
           ? h('button.btn.small.red', { on: { click: () => c.action('fire', { role: 'cashier' }) } }, t('staff.fire'))
           : h('button.btn.small.green', { on: { click: () => c.action('hire', { role: 'cashier' }) } }, t('staff.hire')))));
     }
-    if (T.kind === 'shop' && b.type !== 'mechanic') {
+    if (site === 'main' && T.kind === 'shop' && b.type !== 'mechanic') {
       body.append(h('div.card',
         h('div.row', h('div.bigico', icon('courier')), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.courier')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.courier.d', { c: formatMoney(DELIVERY.courierCost) })))),
         h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, T.illegal ? h('span', { style: { fontWeight: 800 } }, t('toast.courierIllegal')) : b.courier
@@ -226,14 +243,14 @@ export class Phone {
     }
     body.append(h('div.card',
       h('div.row', h('div.bigico', icon('guard')), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.guard')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.guard.d')))),
-      h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, T.kind !== 'shop' ? null : b.guard
-        ? h('button.btn.small.red', { on: { click: () => c.action('fire', { role: 'guard' }) } }, t('staff.fire'))
-        : h('button.btn.small.green', { on: { click: () => c.action('hire', { role: 'guard' }) } }, t('staff.hire')))));
+      h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, T.kind !== 'shop' ? null : sb.guard
+        ? h('button.btn.small.red', { on: { click: () => c.action('fire', { role: 'guard', site }) } }, t('staff.fire'))
+        : h('button.btn.small.green', { on: { click: () => c.action('hire', { role: 'guard', site }) } }, t('staff.hire')))));
     body.append(h('div.card',
       h('div.row', h('div.bigico', icon('siren')), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('staff.alarm')), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('staff.alarm.d', { c: formatMoney(ALARM_COST) })))),
-      h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, b.alarm
+      h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, sb.alarm
         ? h('span', { style: { fontWeight: 900 } }, icon('check'), ' ', t('staff.installed'))
-        : h('button.btn.small.green', { on: { click: () => c.action('alarm') } }, `${t('staff.install')} ${formatMoney(ALARM_COST)}`))));
+        : h('button.btn.small.green', { on: { click: () => c.action('alarm', { site }) } }, `${t('staff.install')} ${formatMoney(ALARM_COST)}`))));
   }
 
   app_garage(body) {
@@ -286,7 +303,7 @@ export class Phone {
         const short = (k, s) => (k === 'speed' ? `${kmh(s.maxSpeed)} km/h` : k === 'accel' ? `${zeroTo50(s).toFixed(1)} s` : k === 'brake' ? `${brakeFrom60(s).toFixed(1)} m`
           : k === 'nitro' ? `${kmh(s.maxSpeed * s.nitroBoost)} km/h · ${s.nitroTime.toFixed(1)} s · ${s.nitroRecharge.toFixed(0)} s` : `${Math.round((s.driftSteer / 1.5) * 100)}%`);
         const card = h('div.card', h('div', { style: { fontWeight: 900 } }, t('garage.stats')), small(t('garage.tuneHint')),
-          small(t('garage.police', { v: kmh(POLICE.carSpeed + 5), w: kmh(POLICE.carSpeed + 5 + POLICE.carPerStar) })));
+          small(t('garage.police', { v: kmh(POLICE.carSpeed), w: kmh(POLICE.carSpeed + POLICE.carPerStar) })));
         for (const k of TUNE_STATS) {
           const lvl = tune[k], cost = tuneCost(lvl);
           const next = cost != null ? carStats({ ...tune, [k]: lvl + 1 }, me.carModel) : null;
@@ -436,7 +453,24 @@ export class Phone {
     body.append(h('div.card', { style: { fontSize: '13px', fontWeight: 700 } }, h('div', icon('wallet'), ' ', t('jobs.pickpocket')), h('div', { style: { marginTop: '6px' } }, icon('loot'), ' ', t('jobs.rob'))));
     body.append(h('h3', { style: { margin: '4px 0 0', fontFamily: 'var(--font-title)' } }, icon('hacking'), ' ', t('jobs.contracts')));
     const ct = me.contract;
-    if (ct) {
+    // big jobs: $5,000+, but caught with the loot = one of your buildings closed for good
+    const bigWarn = h('div', { style: { fontSize: '12px', fontWeight: 800, color: '#c1121f' } }, icon('warning'), ' ', t(me.branch ? 'big.riskBranch' : 'big.riskAll'));
+    if (ct?.big) {
+      body.append(h('div.card.hl', { style: { background: '#ffe1e8' } },
+        h('div', { style: { fontWeight: 900 } }, icon('loot'), ' ', `${t('big.active')}: ${t(`big.${ct.kind}`)}`),
+        h('div', { style: { fontWeight: 900, fontSize: '22px' } }, formatMoney(ct.reward)), bigWarn,
+        h('div', { style: { fontSize: '13px', fontWeight: 800, marginTop: '6px', opacity: ct.hacked ? 0.5 : 1 } }, ct.hacked ? [icon('check'), ' '] : null, t('big.step1')),
+        h('div', { style: { fontSize: '13px', fontWeight: 800, marginTop: '4px' } }, t('big.step2')),
+        h('div.row', { style: { marginTop: '8px' } }, h('div.grow'), h('button.btn.small.red', { on: { click: () => c.action('abandon') } }, t('jobs.abandon')))));
+    } else if (me.bigOffer) {
+      const o = me.bigOffer;
+      body.append(h('h3', { style: { margin: '4px 0 0', fontFamily: 'var(--font-title)' } }, icon('loot'), ' ', t('big.title')));
+      body.append(h('div.card', { style: { background: '#fff0f3' } },
+        h('div', { style: { fontWeight: 900 } }, t(`big.${o.kind}`)),
+        h('div', { style: { fontWeight: 900, fontSize: '22px' } }, formatMoney(o.reward)), bigWarn,
+        h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, h('button.btn.small.green', { disabled: !!ct, on: { click: () => c.action('acceptBig') } }, t('jobs.accept')))));
+    }
+    if (ct && !ct.big) {
       const pk = HACK_PACKAGES.find((p) => p.id === ct.pkg);
       body.append(h('div.card.hl',
         h('div', { style: { fontWeight: 900 } }, `${t('jobs.active')}: ${t('jobs.contract', { pkg: t(`pkg.${ct.pkg}`), client: t(`client.${ct.client}`) })}`),

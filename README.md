@@ -96,15 +96,18 @@ Il salvataggio della partita multigiocatore resta a chi ospita.
 
 - **Auto:** si compra dall'app **Garage** del telefono ($1.800) ed è parcheggiata accanto al negozio ogni mattina. Gli urti la rovinano: il carro attrezzi la ripara ovunque ($250), un meccanico costa meno.
 - **Concessionario:** 6 auto, dall'Utilitaria ($1.800) all'Hypercar ($40.000); la vecchia vale il 50% in permuta e le modifiche passano sulla nuova.
-- **Tuning:** sempre dal Garage migliori **velocità**, **accelerazione**, **freni**, **derapata** e **nitro** (5 livelli ciascuno, da $400 a $4.000). L'Hypercar con la velocità al massimo arriva a **170 km/h**; la polizia in auto va a 68 km/h (90 km/h da 3 stelle). Le modifiche si vedono (alettone, scarichi, presa d'aria, splitter, neon) e puoi riverniciarla ($300). Col freno a mano l'auto derapa.
+- **Tuning:** sempre dal Garage migliori **velocità**, **accelerazione**, **freni**, **derapata** e **nitro** (5 livelli ciascuno, da $400 a $4.000). L'Hypercar con la velocità al massimo arriva a **170 km/h**; la polizia in auto va a 54 km/h (61 km/h da 3 stelle): con qualsiasi auto la puoi seminare. Le modifiche si vedono (alettone, scarichi, presa d'aria, splitter, neon) e puoi riverniciarla ($300). Col freno a mano l'auto derapa.
 - **Nitro:** in auto premi **Shift** per 5 secondi di spinta; poi si ricarica in 15 secondi (meglio coi potenziamenti).
 - **Scontrini:** dall'app Prezzi scegli se farli. Con lo scontrino paghi il 24% di tasse su ogni vendita; senza, niente tasse, ma a un controllo fiscale con più di 10 vendite senza scontrino nella giornata la multa è di $500.
 - **Livelli e Luxury:** vendendo l'attività guadagna esperienza e sale di livello (un po' più di clienti a ogni livello). A **livello 10** puoi passare al **Luxury** (app Edificio): molti più clienti e prezzi fino a +200%.
 - **Consegne a domicilio:** durante il giorno arrivano ordini (app **Ordini**). Prendili alla cassa (E) e portali all'indirizzo sulla mappa. Il **fattorino** (app Staff) fa da solo le consegne legali; i lavoretti extra li consegni tu.
-- **Filiale:** dall'app **Immobili** firmi un contratto per un secondo edificio libero ($4.000). Ha la sua fila di clienti e un commesso, ma ogni 5 giorni paghi affitto e stipendio in più.
+- **Filiale:** dall'app **Immobili** firmi un contratto per un secondo edificio libero ($4.000). Ha la sua fila di clienti e un commesso, ma ogni 5 giorni paghi affitto e stipendio in più. Nelle app Edificio e Staff scegli «Filiale» per migliorarla (livello, migliorie, secondo piano, allarme, guardia).
 - **Secondo piano:** dall'app Edificio (serve il livello 2): +1 posto in fila, più clienti, un locale più bello e +$150 di spese ogni 5 giorni. Ci sali dalla scala esterna.
 
 ### Lavoretti illegali e polizia
+
+- **Colpo grosso** (app Lavoretti, uno al giorno): da **$5.000 a $9.000**. Tieni premuto E sul posto per 10 secondi, poi scatta l'allarme (3 stelle) e devi portare il bottino al compratore. Se ti arrestano col bottino ti chiudono **per sempre la filiale**; se hai un solo edificio, **la tua attività chiude per sempre**.
+- La polizia ti insegue **solo se ti vede**: fuori dalla sua vista va dove ti ha visto l'ultima volta e poi ti cerca nei dintorni.
 
 Tutti possono fare i **lavoretti illegali** (facoltativi). I soldi rubati arrivano subito nel portafoglio, ma se qualcuno ti vede
 diventi **ricercato** e una pattuglia arriva in pochi secondi: scappa e nasconditi finché non ti perdono di vista.

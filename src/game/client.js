@@ -1357,6 +1357,7 @@ export class GameClient {
       if (!this.chLocal || this.chLocal.t !== ch.t || this.chLocal.kind !== ch.kind) this.chLocal = { t: ch.t, kind: ch.kind, at: performance.now() };
       progress = clamp((ch.t + (performance.now() - this.chLocal.at) / 1000) / ch.total, 0, 1);
       if (ch.kind === 'hack' && !this.holding) prompts.unshift({ key: null, text: t('jobs.hacking'), icon: 'hacking' });
+      if (ch.kind === 'heist') prompts.unshift({ key: null, text: t('big.working'), icon: 'loot' });
     } else this.chLocal = null;
     if (this.view === 'lobby' || this.view === 'city' || this.view === 'jail') this.hud.setPrompts(prompts, progress);
   }

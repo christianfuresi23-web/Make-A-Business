@@ -1,7 +1,7 @@
 // v0.3 jobs on the host: home deliveries (and the courier), taxi rides, broken-down cars for mechanics,
 // street buyers for dealers, branches bought with a contract and the second floor.
 // Mixed into GameServer (see the bottom of server.js); `this` is the server.
-import { BUSINESS_TYPES, DELIVERY, TAXI, MECH, DEAL, BRANCH, FLOOR2, CAR, TAX, XP, DAY_START_MIN, DAY_END_MIN } from '../config.js';
+import { BUSINESS_TYPES, DELIVERY, TAXI, MECH, DEAL, BRANCH, FLOOR2, CAR, TAX, XP, DAY_START_MIN, DAY_END_MIN, BIG_JOB } from '../config.js';
 import * as E from './economy.js';
 import { plotToWorld, BIZ, nearestNode } from './citygen.js';
 import { dist, clamp } from '../util.js';
@@ -48,8 +48,21 @@ export const JobsMixin = {
     }
     for (const p of this.players.values()) {
       p.order = null; p.deals = []; p.dealT = null;
+      p.bigOffer = !p.bot && !p.eliminated && this.bizOf(p) ? this.makeBigJob() : null;
       p.dealerAlertT = this.bizOf(p)?.type === 'dealer' && !p.bot ? DEAL.startDelay : 0;
     }
+  },
+
+  /** One big job a day: break in somewhere, then take the loot to a buyer. */
+  makeBigJob() {
+    const drops = this.city.drops;
+    const site = this.rng.pick(drops);
+    let drop = this.rng.pick(drops);
+    for (let i = 0; i < 10 && drop === site; i++) drop = this.rng.pick(drops);
+    return {
+      id: this.newId('G'), big: true, kind: this.rng.pick(BIG_JOB.kinds), site: site.id, drop: drop.id,
+      reward: Math.round(this.rng.int(...BIG_JOB.reward) / 100) * 100, days: 3,
+    };
   },
 
   /** A random sidewalk node between minD and maxD metres from (x, z). */
@@ -468,8 +481,8 @@ export const JobsMixin = {
     this.stateDirty = true;
   },
 
-  actFloor2(p) {
-    const b = this.bizOf(p);
+  actFloor2(p, site = null) {
+    const b = site || this.bizOf(p);
     if (!b || (b.floors || 1) >= 2 || BUSINESS_TYPES[b.type].kind === 'dealer') return;
     if (b.level < FLOOR2.minLevel) { this.toast(p, 'building.floor2.req', {}, 'bad'); return; }
     if (!this.spend(p, FLOOR2.cost)) return;

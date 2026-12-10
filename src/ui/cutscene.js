@@ -144,9 +144,9 @@ export class Cutscene {
     clear(this.sub);
     this.el.classList.add('hidden');
     clear(this.choice).append(h('div.choice',
-      h('div.bigtext', { style: { position: 'static', fontSize: '54px' } }, icon(this.reason === 'arrested' ? 'jail' : 'skull'), ' ',
-        this.reason === 'arrested' ? t('cut.arrestedTitle') : this.reason === 'quota' ? t('cut.quotaTitle') : t('summary.bankrupt'),
-        h('small', this.reason === 'arrested' ? t('cut.arrestedLine') : t('cut.over'))),
+      h('div.bigtext', { style: { position: 'static', fontSize: '54px' } }, icon(this.reason === 'arrested' || this.reason === 'seized' ? 'jail' : 'skull'), ' ',
+        this.reason === 'arrested' ? t('cut.arrestedTitle') : this.reason === 'seized' ? t('cut.seizedTitle') : this.reason === 'quota' ? t('cut.quotaTitle') : t('summary.bankrupt'),
+        h('small', this.reason === 'arrested' ? t('cut.arrestedLine') : this.reason === 'seized' ? t('cut.seizedLine') : t('cut.over'))),
       h('button.btn.big.green', { on: { click: () => this.finish('new') } }, icon('store'), t('cut.newBusiness')),
       h('button.btn.big.red', { on: { click: () => this.finish('leave') } }, icon('door'), t('cut.leave'))));
     this.choice.classList.remove('hidden');

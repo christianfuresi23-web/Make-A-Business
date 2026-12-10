@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { GameServer, TICK } from '../src/sim/server.js';
-import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, DELIVERY, BRANCH, FLOOR2, STUN, DEAL, TAX } from '../src/config.js';
+import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, DELIVERY, BRANCH, FLOOR2, STUN, DEAL, TAX, POLICE, CAR_MODELS } from '../src/config.js';
 const net = (v) => v - Math.round(v * TAX.rate); // receipts are on by default
 import { plotToWorld, BIZ } from '../src/sim/citygen.js';
 import { BAT_RACK } from '../src/sim/lobbylayout.js';
@@ -443,5 +443,143 @@ describe('business levels and luxury', () => {
   it('a kind answer at a fair price is a 5-star review even in a simple shop', () => {
     expect(E.reviewStars({ kindness: 5, priceMult: 1, quality: 3, venue: 2.4 }, () => 0.5)).toBe(5);
     expect(E.reviewStars({ kindness: 3, priceMult: 1, quality: 3, venue: 2.4 }, () => 0.5)).toBe(4);
+  });
+});
+
+describe('branch upgrades', () => {
+  it('the branch can be upgraded on its own: level, decor, second floor, alarm, guard', () => {
+    const { srv, pl, act, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    const b = make(0, 'gym');
+    p.money = 100000;
+    const used = new Set([...srv.biz.values()].map((x) => x.plot));
+    act(0, 'buyBranch', { plot: srv.city.plots.find((x) => !used.has(x.index)).index });
+    const br = srv.biz.get(b.branchId);
+    act(0, 'level', { site: 'branch' });
+    act(0, 'decor', { id: 'plants', site: 'branch' });
+    act(0, 'floor2', { site: 'branch' });
+    act(0, 'alarm', { site: 'branch' });
+    act(0, 'hire', { role: 'guard', site: 'branch' });
+    expect(br.level).toBe(2);
+    expect(br.decor).toContain('plants');
+    expect(br.floors).toBe(2);
+    expect(br.alarm).toBe(true);
+    expect(br.guard).toBe(true);
+    // the main shop is untouched
+    expect(b.level).toBe(1);
+    expect(b.decor).not.toContain('plants');
+    expect(b.floors || 1).toBe(1);
+    expect(b.alarm).toBeFalsy();
+    expect(E.upcomingBills(b, br).floor).toBe(FLOOR2.bills);
+  });
+});
+
+describe('police only chase what they see', () => {
+  const hackSetup = (withCop) => {
+    const env = setup();
+    const { srv, pl, act, startDay, make } = env;
+    startDay();
+    const p = pl();
+    make(0, 'gym');
+    srv.police = [];
+    srv.dispatchPolice = () => {};
+    p.offers = [srv.makeOffer(p)];
+    act(0, 'accept', { id: p.offers[0].id });
+    if (withCop) srv.police.push(srv.makeOfficer(p.x + 6, p.z, 0));
+    act(0, 'chStart', { kind: 'hack', target: 'phone' });
+    return env;
+  };
+
+  it('hacking where no officer can see you: nobody comes', () => {
+    const { srv, pl } = hackSetup(false);
+    for (let i = 0; i < 20; i++) srv.tick(TICK);
+    expect(pl().wanted).toBe(0);
+  });
+
+  it('hacking in front of an officer: you are wanted', () => {
+    const { srv, pl } = hackSetup(true);
+    for (let i = 0; i < 10; i++) srv.tick(TICK);
+    expect(pl().wanted).toBeGreaterThanOrEqual(2);
+  });
+
+  it('out of sight, officers go where they saw you last, not where you are', () => {
+    const { srv, pl, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    make(0, 'gym');
+    srv.police = [];
+    srv.dispatchPolice = () => {};
+    const o = srv.makeOfficer(p.x + 8, p.z, 0);
+    srv.police.push(o);
+    srv.setWanted(p, 2, 'robbery');
+    o.target = p.id; o.state = 'chase';
+    srv.tick(TICK);
+    const seenAt = [o.lastX, o.lastZ];
+    // the suspect is suddenly far away behind the buildings
+    p.x += 200; p.z += 200;
+    for (let i = 0; i < 10; i++) srv.tick(TICK);
+    expect(o.sees).toBe(false);
+    expect(Math.hypot(o.lastX - p.x, o.lastZ - p.z)).toBeGreaterThan(150);
+    void seenAt;
+  });
+
+  it('police cars are slower than any car a player can buy', () => {
+    const fastestCop = POLICE.carSpeed + POLICE.carPerStar;
+    for (const m of CAR_MODELS) expect(m.speed).toBeGreaterThan(fastestCop);
+  });
+});
+
+describe('big jobs', () => {
+  const bigSetup = ({ branch }) => {
+    const env = setup();
+    const { srv, pl, act, startDay, make } = env;
+    startDay();
+    const p = pl();
+    const b = make(0, 'gym');
+    p.money = 20000;
+    if (branch) {
+      const used = new Set([...srv.biz.values()].map((x) => x.plot));
+      act(0, 'buyBranch', { plot: srv.city.plots.find((x) => !used.has(x.index)).index });
+    }
+    srv.police = [];
+    srv.dispatchPolice = () => {};
+    expect(p.bigOffer.reward).toBeGreaterThanOrEqual(5000);
+    act(0, 'acceptBig');
+    const site = srv.city.drops.find((d) => d.id === p.contract.site);
+    p.x = site.x; p.z = site.z;
+    act(0, 'chStart', { kind: 'heist', target: p.contract.id });
+    for (let i = 0; i < 105; i++) srv.tick(TICK);
+    return { ...env, p, b };
+  };
+
+  it('done: the alarm goes off (3 stars) and the buyer pays $5,000 or more', () => {
+    const { srv, p, act } = bigSetup({ branch: false });
+    expect(p.hasPackage).toBe(true);
+    expect(p.wanted).toBe(3);
+    const reward = p.contract.reward, money = p.money;
+    const drop = srv.city.drops.find((d) => d.id === p.contract.drop);
+    p.x = drop.x; p.z = drop.z;
+    act(0, 'deliver');
+    expect(p.money).toBeGreaterThanOrEqual(money + reward);
+    expect(reward).toBeGreaterThanOrEqual(5000);
+  });
+
+  it('caught with the loot and a branch: the branch is closed for good', () => {
+    const { srv, p, b } = bigSetup({ branch: true });
+    const brId = b.branchId;
+    srv.arrest(p);
+    expect(srv.biz.has(brId)).toBe(false);
+    expect(b.branchId).toBe(null);
+    expect(srv.biz.has(b.id)).toBe(true);
+    expect(p.eliminated).toBeFalsy();
+  });
+
+  it('caught with the loot and only one building: the business is closed for good', () => {
+    const { srv, p, b, inboxes } = bigSetup({ branch: false });
+    srv.arrest(p);
+    expect(srv.biz.has(b.id)).toBe(false);
+    expect(p.eliminated).toBe(true);
+    expect(inboxes[0].some((m) => m.t === 'eliminated' && m.reason === 'seized')).toBe(true);
   });
 });

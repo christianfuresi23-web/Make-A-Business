@@ -1,7 +1,7 @@
 // Game data and balance. Every number that shapes the economy lives here so it can be tuned in one place.
 
-export const GAME_VERSION = '0.4.1';
-export const NET_VERSION = 5;
+export const GAME_VERSION = '0.5.0';
+export const NET_VERSION = 6;
 export const MAX_PLAYERS = 10;
 export const MAX_SLOTS = 3;
 export const DEFAULT_BOTS = 3;
@@ -138,7 +138,10 @@ export const HACK_CLIENTS = [
   { id: 'mafia', mult: 1.2, risk: 1 },
   { id: 'spy',   mult: 1.6, risk: 2 },
 ];
-export const ARREST_DAYS = { pickpocket: 1, robbery: 3 };
+export const ARREST_DAYS = { pickpocket: 1, robbery: 3, heist: 3 };
+// Big jobs: $5,000+ but if the police catch you with the loot you lose a building for good
+// (your branch; with only one building, your business).
+export const BIG_JOB = { reward: [5000, 9000], time: 10, stars: 3, kinds: ['vault', 'jewels', 'art'] };
 
 export const CRIME = {
   pickpocketTime: 1.2,
@@ -165,15 +168,15 @@ export const POLICE = {
   patrolSpeed: 1.7,
   chaseSpeed: 6.0,          // + chasePerStar for each star: faster than jogging, slower than sprinting
   chasePerStar: 0.35,
-  carSpeed: 14,             // from 2 stars, officers far away come by car (faster when you drive too)
-  carPerStar: 6,            // police cars are faster from 3 stars
+  carSpeed: 15,             // from 2 stars, officers far away come by car: 54 km/h, slower than any player car
+  carPerStar: 2,            // a little faster from 3 stars (61 km/h): you can always lose them
   arrestRange: 1.5,
   arrestTime: 0.9,
   sightRange: 36,
   respondMin: 26,           // patrol cars drop officers this far from a new suspect
   respondMax: 42,
-  escapeBase: 12,           // seconds out of sight (after being spotted) to lose them
-  escapePerStar: 6,
+  escapeBase: 10,           // seconds out of sight (after being spotted) to lose them
+  escapePerStar: 5,
   giveUpSeconds: 55,        // nobody ever saw you: they give up
   beatEvery: [18, 32],      // a patrol is sent near a random player this often
 };

@@ -1,5 +1,12 @@
 # Novità
 
+## v0.5.0
+
+- Filiale migliorabile: nelle app Edificio e Staff scegli «Sede principale» o «Filiale» e migliori anche la filiale (livello, migliorie, secondo piano, allarme, guardia)
+- Polizia: ti insegue solo se ti vede. Hackerare (anche in auto) o consegnare il pacco davanti a un agente fa scattare l'inseguimento; se nessuno ti vede, niente. Gli agenti sanno solo dove ti hanno visto l'ultima volta: fuori dalla loro vista vanno lì e poi cercano nei dintorni, e i rinforzi arrivano solo mentre qualcuno ti vede
+- Auto della polizia più lente: 54 km/h (61 km/h da 3 stelle), meno di qualsiasi auto dei giocatori, quindi seminabili; per perderti bastano meno secondi fuori dalla loro vista
+- Colpo grosso (app Lavoretti, uno al giorno): da $5.000 a $9.000. Vai sul posto, tieni premuto E per 10 secondi, scatta l'allarme (3 stelle) e porti il bottino al compratore. Se ti arrestano col bottino, la polizia ti chiude per sempre la filiale; se hai un solo edificio, la tua attività chiude per sempre
+
 ## v0.4.1
 
 - Corretto lo schermo che diventava tutto bianco dopo qualche giorno di gioco: ogni anteprima 3D del telefono (Edificio, Garage) e dell'armadio creava un nuovo contesto grafico, e dopo un po' il computer buttava via quello del gioco. Ora tutte le anteprime usano un solo renderer condiviso

@@ -159,9 +159,9 @@ export function reviewStars({ kindness, priceMult, quality, venue, waited = 0, l
 export const KINDNESS = { kind: 5, neutral: 3, rude: 1, cashier: 3.6 };
 
 /** Bills for a business at the end of `day`, or null if nothing is due today. */
-export function billsDue(biz, day) {
+export function billsDue(biz, day, branch = null) {
   if (day % BILL_PERIOD_DAYS !== 0) return null;
-  return upcomingBills(biz);
+  return upcomingBills(biz, branch);
 }
 
 export function daysUntilBills(day) {
@@ -170,12 +170,12 @@ export function daysUntilBills(day) {
 }
 
 /** Every BILL_PERIOD_DAYS: rent, products, staff, plus the courier, the second floor and a branch (rent + its clerk). */
-export function upcomingBills(biz) {
+export function upcomingBills(biz, branch = null) {
   const t = BUSINESS_TYPES[biz.type];
   const out = {
     rent: t.rent, products: t.products, cashier: biz.cashier ? t.cashier : 0,
     courier: biz.courier ? DELIVERY.courierCost : 0,
-    floor: (biz.floors || 1) >= 2 ? FLOOR2.bills : 0,
+    floor: ((biz.floors || 1) >= 2 ? FLOOR2.bills : 0) + ((branch?.floors || 1) >= 2 ? FLOOR2.bills : 0),
     branch: biz.branchId ? t.rent + t.cashier : 0,
   };
   out.total = out.rent + out.products + out.cashier + out.courier + out.floor + out.branch;
