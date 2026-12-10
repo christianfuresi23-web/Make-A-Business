@@ -1,5 +1,15 @@
 # Novità
 
+## v0.6.0
+
+- I lavoretti extra pagano di più se il livello della tua attività è alto: +10% a livello (livello 10 = +90%). Il livello è di quella partita: in una nuova riparti da 1
+- Cruscotto realistico e più grande in guida: contagiri con zona rossa e marcia inserita, tachimetro con lettura digitale e contachilometri a rulli
+- Cambio a 6 marce: i giri salgono e scalano con la velocità; a tutto gas alla velocità massima entra il limitatore
+- Prima di comprare un'auto vedi l'anteprima 3D, i suoi numeri e il prezzo con la permuta, poi confermi
+- Motore con un suono vero che segue i giri: ogni modello ha la sua voce (le sportive suonano meglio delle utilitarie)
+- Marmitta sportiva ($500): motore più rumoroso del 50%. Scarico completo ($2.000): più rumoroso del 150%, scoppiettii e fiammate dallo scarico al limitatore
+- Corretto: le auto non arrivavano davvero alla velocità massima indicata (si fermavano al 92% circa)
+
 ## v0.5.1
 
 - Contachilometri: in auto c'è il tachimetro a lancetta (km/h) con i chilometri totali dell'auto, che trovi anche nell'app Garage

@@ -5,7 +5,7 @@ import { icon, starIcons } from './icons.js';
 import { appIcon } from './appicons.js';
 import { t, tPool } from '../i18n.js';
 import { formatMoney, formatClock } from '../util.js';
-import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2, CAR_TUNE, POLICE, CAR_MODELS, CAR_TRADE_IN, TAX, LUXURY, UNLOCK } from '../config.js';
+import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2, CAR_TUNE, POLICE, CAR_MODELS, CAR_TRADE_IN, TAX, LUXURY, UNLOCK, EXHAUST } from '../config.js';
 import { makeCar } from '../render/props.js';
 import { TUNE_STATS, carStats, tuneCost, kmh, zeroTo50, brakeFrom60, normTune, carModel } from '../sim/carstats.js';
 import * as E from '../sim/economy.js';
@@ -98,7 +98,7 @@ export class Phone {
       jobs: [me.contract, me.offers, me.channel?.kind, me.bigOffer, !!me.branch],
       bag: [c.app.profile.items, me.buffs, me.shoesDay, me.maskDay, me.lawyerShield, c.phase],
       city: [(st.biz || []).map((x) => [x.id, x.level, x.pausedUntil, x.ownerOnline, x.price, x.ownerName])],
-      garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type, me.carTune, me.carModel, this.carPick, me.carUnlocked, Math.floor(me.carKm || 0)],
+      garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type, me.carTune, me.carModel, this.carPick, me.carUnlocked, Math.floor(me.carKm || 0), this.carConfirm, me.carExhaust],
       prices: [b.priceMult, b.type, b.luxury, me.biz?.receipts, me.biz?.unprinted],
       orders: [me.orders, me.rides, me.breakdown, me.deals, me.order, b.type],
       realestate: [me.branch, me.money, (st.biz || []).map((x) => x.plot), this.rePlot, b.type],
@@ -253,8 +253,39 @@ export class Phone {
         : h('button.btn.small.green', { on: { click: () => c.action('alarm', { site }) } }, `${t('staff.install')} ${formatMoney(ALARM_COST)}`))));
   }
 
+  /** Before buying: the car turning in 3D, its numbers, the price after the trade-in. */
+  garageConfirm(body) {
+    const c = this.c, me = c.mine || {};
+    const m = CAR_MODELS.find((x) => x.id === this.carConfirm);
+    if (!m) { this.carConfirm = null; return false; }
+    const col = me.carOwned ? me.carColor : this.carColor || CAR.colors[0];
+    const tradeIn = me.carOwned ? Math.round(carModel(me.carModel).price * CAR_TRADE_IN) : 0;
+    const cost = m.price - tradeIn, s = carStats(me.carTune, m.id, me.carUnlocked);
+    const small = (txt) => h('div', { style: { fontSize: '13px', fontWeight: 700 } }, txt);
+    const canvas = h('canvas');
+    body.append(h('div.preview-box.big', canvas, h('div.lbl', t(`carm.${m.id}`))));
+    this.disposePreview();
+    const stage = new PreviewStage(canvas, { distance: 7.2, height: 2.4, target: new THREE.Vector3(0, 0.6, 0) });
+    const mesh = makeCar(col, { iridescent: false, model: m.id, tune: me.carTune });
+    stage.setObject(mesh);
+    stage.start((dt) => { mesh.rotation.y += dt * 0.6; });
+    this.preview = { stage };
+    body.append(h('div.card',
+      h('div', { style: { fontWeight: 900, fontSize: '20px' } }, t(`carm.${m.id}`), ' · ', formatMoney(m.price)),
+      small(`${t('tune.speed')}: ${kmh(s.maxSpeed)} km/h`), small(`${t('tune.accel')}: 0-50 km/h ${zeroTo50(s).toFixed(1)} s`),
+      small(`${t('tune.brake')}: ${brakeFrom60(s).toFixed(1)} m`), small(`${t('tune.nitro')}: ${kmh(s.maxSpeed * s.nitroBoost)} km/h`),
+      me.carOwned ? small(t('garage.tradeIn', { c: formatMoney(tradeIn) })) : null));
+    body.append(h('div.row', { style: { gap: '8px' } },
+      h('button.btn.white', { style: { flex: 1, minWidth: 0, padding: '10px 6px' }, on: { click: () => { this.carConfirm = null; this.render(); } } }, t('garage.cancel')),
+      h('button.btn.green', { style: { flex: 2, minWidth: 0, padding: '10px 6px', fontSize: '16px' }, disabled: (me.money || 0) < cost, on: { click: () => {
+        c.action('buyCar', { model: m.id, color: col }); this.carConfirm = null; this.carPick = null; setTimeout(() => this.refresh(), 300);
+      } } }, cost > 0 ? t('garage.buy', { c: formatMoney(cost) }) : t('garage.swap'))));
+    return true;
+  }
+
   app_garage(body) {
     const c = this.c, me = c.mine || {}, b = c.myBiz();
+    if (this.carConfirm && this.garageConfirm(body)) return;
     const car = me.car;
     const owned = !!me.carOwned || !!car;
     const color = car?.kind === 'taxi' ? '#ffcc00' : owned ? me.carColor || CAR.colors[0] : this.carColor || CAR.colors[0];
@@ -278,7 +309,7 @@ export class Phone {
         h('div.grow', h('div', { style: { fontWeight: 900 } }, t(`carm.${m.id}`), ' · ', formatMoney(m.price)),
           small(`${kmh(s.maxSpeed)} km/h · 0-50 ${zeroTo50(s).toFixed(1)} s · ${brakeFrom60(s).toFixed(1)} m`)),
         mine ? h('span', { style: { fontWeight: 900 } }, icon('check'))
-          : h('button.btn.small.green', { disabled: (me.money || 0) < cost, on: { click: (e) => { e.stopPropagation(); c.action('buyCar', { model: m.id, color: me.carOwned ? me.carColor : color }); this.carPick = null; setTimeout(() => this.refresh(), 300); } } },
+          : h('button.btn.small.green', { on: { click: (e) => { e.stopPropagation(); this.carConfirm = m.id; this.render(); this.screen.scrollTop = 0; } } },
             cost > 0 ? formatMoney(cost) : t('garage.swap'))));
     }
     if (!owned) {
@@ -315,6 +346,14 @@ export class Phone {
               ? h('button.btn.small.green', { disabled: (me.money || 0) < cost, on: { click: () => { c.action('tuneCar', { stat: k }); setTimeout(() => this.refresh(), 300); } } }, t('tune.up', { c: formatMoney(cost) }))
               : h('span', { style: { fontWeight: 900 } }, icon('check'), ' ', t('tune.max'))));
         }
+        // exhaust: louder engine; the full system spits flames at the rev limiter
+        const ex = me.carExhaust || 0;
+        const exRow = (lvl, name, desc) => h('div.tune-row', h('div.bigico', icon('tune_nitro')),
+          h('div.grow', h('div', { style: { fontWeight: 900 } }, name), small(desc)),
+          ex >= lvl ? h('span', { style: { fontWeight: 900 } }, icon('check'))
+            : h('button.btn.small.green', { disabled: (me.money || 0) < EXHAUST.cost[lvl], on: { click: () => c.action('exhaust', { level: lvl }) } }, formatMoney(EXHAUST.cost[lvl])));
+        body.append(h('div.card', h('div', { style: { fontWeight: 900 } }, t('exhaust.title')),
+          exRow(1, t('exhaust.muffler'), t('exhaust.mufflerD')), exRow(2, t('exhaust.full'), t('exhaust.fullD'))));
         // the mechanic's limiter unlock and the odometer
         body.append(h('div.card', h('div', { style: { fontWeight: 900 } }, icon('wrench'), ' ', t('unlock.title')),
           small(me.carUnlocked ? t('unlock.done') : t('unlock.desc', { v: me.carModel === 'hyper' ? UNLOCK.hyperKmh : UNLOCK.kmh, c: formatMoney(UNLOCK.cost) })),
@@ -456,6 +495,9 @@ export class Phone {
     body.append(h('div.card', { style: { background: '#ffe1e8' } }, h('div', { style: { fontWeight: 900 } }, icon('warning'), ' ', t('jobs.title')), h('div', { style: { fontSize: '13px', fontWeight: 700 } }, t('jobs.warning'))));
     body.append(h('div.card', { style: { fontSize: '13px', fontWeight: 700 } }, h('div', icon('wallet'), ' ', t('jobs.pickpocket')), h('div', { style: { marginTop: '6px' } }, icon('loot'), ' ', t('jobs.rob'))));
     body.append(h('h3', { style: { margin: '4px 0 0', fontFamily: 'var(--font-title)' } }, icon('hacking'), ' ', t('jobs.contracts')));
+    const jm = me.jobMult || 1;
+    body.append(h('div.card.hl', h('div', { style: { fontWeight: 900 } }, icon('levelup'), ' ', t('jobs.levelBonus', { n: me.biz?.xp?.level || 1, p: Math.round((jm - 1) * 100) })),
+      h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('jobs.levelBonusD'))));
     const ct = me.contract;
     // big jobs: $5,000+, but caught with the loot = one of your buildings closed for good
     const bigWarn = h('div', { style: { fontSize: '12px', fontWeight: 800, color: '#c1121f' } }, icon('warning'), ' ', t(me.branch ? 'big.riskBranch' : 'big.riskAll'));

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { GameServer, TICK } from '../src/sim/server.js';
-import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, CAR_TUNE, CAR_MODELS, CAR_TRADE_IN, UNLOCK } from '../src/config.js';
+import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, CAR_TUNE, CAR_MODELS, CAR_TRADE_IN, UNLOCK, EXHAUST, ENGINE } from '../src/config.js';
 import { carStats, tuneCost, zeroTo50, brakeFrom60, kmh } from '../src/sim/carstats.js';
 import { VehicleController } from '../src/game/vehicle.js';
 
@@ -191,5 +191,39 @@ describe('limiter unlock and odometer', () => {
     // a jump (teleport) is not driving
     srv.receive('c0', { t: 'p', x: x + 500, y: 0, z: car.z, ry: 0, a: 3, car: [x + 500, car.z, 0, 0, 100] });
     expect(p.car.km).toBeLessThan(0.31);
+  });
+});
+
+describe('exhaust, gearbox and rev limiter', () => {
+  it('muffler $500, full exhaust $2,000; they stay on when you change car', () => {
+    const { p, act } = setup();
+    p.money = 100000;
+    act('buyCar', { model: 'city' });
+    let m = p.money;
+    act('exhaust', { level: 1 });
+    expect(p.car.exhaust).toBe(1);
+    expect(p.money).toBe(m - EXHAUST.cost[1]);
+    m = p.money;
+    act('exhaust', { level: 1 }); // already fitted
+    expect(p.money).toBe(m);
+    act('exhaust', { level: 2 });
+    expect(p.car.exhaust).toBe(2);
+    expect(p.money).toBe(m - EXHAUST.cost[2]);
+    act('buyCar', { model: 'sport' });
+    expect(p.car.exhaust).toBe(2);
+  });
+
+  it('the revs and the gear follow the speed; full throttle at top speed hits the limiter', () => {
+    const input = { isDown: (k) => k === 'KeyW' };
+    const car = new VehicleController(input, null);
+    car.enter({ id: 'x', x: 0, z: 0, ry: 0, hp: 100 });
+    car.stats = carStats({}, 'sport');
+    car.model = 'sport';
+    const seen = [];
+    for (let i = 0; i < 60 * 14; i++) { car.update(1 / 60, () => []); if (i % 30 === 0) seen.push(car.gear); }
+    expect(Math.max(...seen.filter((g) => typeof g === 'number'))).toBe(6);
+    expect(seen[1]).toBeLessThan(seen[seen.length - 1]);
+    expect(car.limiter).toBe(true);
+    expect(car.rpm).toBeGreaterThan(ENGINE.sport.redline * 0.85);
   });
 });

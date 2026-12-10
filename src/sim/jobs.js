@@ -48,20 +48,20 @@ export const JobsMixin = {
     }
     for (const p of this.players.values()) {
       p.order = null; p.deals = []; p.dealT = null;
-      p.bigOffer = !p.bot && !p.eliminated && this.bizOf(p) ? this.makeBigJob() : null;
+      p.bigOffer = !p.bot && !p.eliminated && this.bizOf(p) ? this.makeBigJob(p) : null;
       p.dealerAlertT = this.bizOf(p)?.type === 'dealer' && !p.bot ? DEAL.startDelay : 0;
     }
   },
 
   /** One big job a day: break in somewhere, then take the loot to a buyer. */
-  makeBigJob() {
+  makeBigJob(p = null) {
     const drops = this.city.drops;
     const site = this.rng.pick(drops);
     let drop = this.rng.pick(drops);
     for (let i = 0; i < 10 && drop === site; i++) drop = this.rng.pick(drops);
     return {
       id: this.newId('G'), big: true, kind: this.rng.pick(BIG_JOB.kinds), site: site.id, drop: drop.id,
-      reward: Math.round(this.rng.int(...BIG_JOB.reward) / 100) * 100, days: 3,
+      reward: Math.round((this.rng.int(...BIG_JOB.reward) * (p ? this.jobMult(p) : 1)) / 100) * 100, days: 3,
     };
   },
 
@@ -399,7 +399,7 @@ export const JobsMixin = {
       if (p.deals.length >= DEAL.max) continue;
       const n = this.addNpc('buyer', this.randomNodeAt(p.x, p.z, 50, 220));
       n.state = 'wait'; n.path = null; n.job = 'buyer';
-      p.deals.push({ id: n.id, reward: this.rng.int(...DEAL.reward), until: this.time + DEAL.until });
+      p.deals.push({ id: n.id, reward: Math.round(this.rng.int(...DEAL.reward) * this.jobMult(p)), until: this.time + DEAL.until });
       this.toast(p, 'toast.newBuyer', {}, 'info');
       this.sfx(p, 'bell');
       p.meDirty = true;

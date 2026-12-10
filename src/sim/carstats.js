@@ -39,10 +39,12 @@ export function carStats(tune, model = 'city', unlocked = false) {
 
 export const kmh = (ms) => Math.round(ms * 3.6);
 
-/** Seconds from 0 to 50 km/h (the throttle fades towards top speed). */
+/** Seconds from 0 to 50 km/h, with the same push curve as the driving (it fades near top speed). */
 export function zeroTo50(s) {
-  const v = 50 / 3.6;
-  return (-s.maxSpeed / s.accel) * Math.log(1 - v / s.maxSpeed);
+  const goal = 50 / 3.6, dt = 1 / 120;
+  let v = 0, t = 0;
+  while (v < goal && t < 30) { v += s.accel * (1 - (v / s.maxSpeed) ** 2) * dt; t += dt; }
+  return t;
 }
 
 /** Metres to stop from 60 km/h. */

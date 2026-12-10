@@ -1,7 +1,7 @@
 // Game data and balance. Every number that shapes the economy lives here so it can be tuned in one place.
 
-export const GAME_VERSION = '0.5.1';
-export const NET_VERSION = 7;
+export const GAME_VERSION = '0.6.0';
+export const NET_VERSION = 8;
 export const MAX_PLAYERS = 10;
 export const MAX_SLOTS = 3;
 export const DEFAULT_BOTS = 3;
@@ -203,6 +203,19 @@ export const CAR_MODELS = [
 export const CAR_TRADE_IN = 0.5; // what your old car is worth when you buy another model
 // At the mechanic: unlock the speed limiter (+120 km/h, +150 km/h on the hypercar).
 export const UNLOCK = { cost: 20000, kmh: 120, hyperKmh: 150, range: 12 };
+// Exhaust: a sport muffler (+50% engine sound) or a full system (+150%, flames at the rev limiter).
+export const EXHAUST = { cost: [0, 500, 2000], loud: [1, 1.5, 2.5] };
+// Engine voices and rev ranges: sportier cars sound better (more cylinders, higher revs, more bite).
+export const ENGINE = {
+  city:   { cyl: 4,  redline: 6200, vol: 0.05,  cut: 900,  drive: 2, sub: 0.25 },
+  coupe:  { cyl: 6,  redline: 6800, vol: 0.06,  cut: 1300, drive: 3, sub: 0.3 },
+  muscle: { cyl: 8,  redline: 6000, vol: 0.085, cut: 1000, drive: 7, sub: 0.6 },
+  sport:  { cyl: 6,  redline: 8200, vol: 0.075, cut: 2000, drive: 5, sub: 0.35 },
+  gt:     { cyl: 8,  redline: 7800, vol: 0.085, cut: 1800, drive: 6, sub: 0.45 },
+  hyper:  { cyl: 12, redline: 9200, vol: 0.095, cut: 2800, drive: 8, sub: 0.35 },
+};
+// Side jobs pay more the higher your business level (+10% per level, this game only).
+export const JOB_LEVEL_BONUS = 0.1;
 // Nitro (Shift while driving): 5 s of extra speed, 15 s to recharge; better with each tuning level.
 export const NITRO = { boost: 1.25, perLevel: 0.05, accel: 1.6, time: 5, timePerLevel: 0.5, recharge: 15, rechargePerLevel: 1.2 };
 // Receipts: 24% tax on every sale with a receipt; without, no tax but a check can fine you.

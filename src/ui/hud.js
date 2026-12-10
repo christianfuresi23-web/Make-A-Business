@@ -8,8 +8,8 @@ import * as E from '../sim/economy.js';
 import { buildMarkers } from './maprender.js';
 import { jobChip } from '../game/jobsclient.js';
 import { kmh } from '../sim/carstats.js';
-
-const ARC = 'M21.5 98 A56 56 0 1 1 118.5 98', ARC_LEN = 234.6;
+import { Dashboard } from './dashboard.js';
+import { ENGINE } from '../config.js';
 
 const TOAST_ICON = { good: 'check', bad: 'warning', gold: 'coin', info: 'bell' };
 
@@ -37,14 +37,9 @@ export class Hud {
     this.nitroFill = h('i');
     this.nitro = h('div.nitro.hidden', h('kbd', 'Shift'), h('b', 'NITRO'), h('div.nbar', this.nitroFill));
     this.bottom.append(this.nitro, this.progress, this.prompts);
-    // speedometer + odometer while driving
-    this.speedo = h('div.speedo.hidden');
-    this.speedo.innerHTML = `<svg viewBox="0 0 140 112"><path d="${ARC}" class="trk"/><path d="${ARC}" class="val" stroke-dasharray="0 ${ARC_LEN}"/>`
-      + '<g class="ticks"></g><line x1="70" y1="70" x2="116" y2="70" class="needle"/><circle cx="70" cy="70" r="6" class="hub"/></svg>'
-      + '<div class="num">0</div><div class="unit">km/h</div><div class="odo"></div>';
-    this.spVal = this.speedo.querySelector('.val'); this.spNeedle = this.speedo.querySelector('.needle');
-    this.spNum = this.speedo.querySelector('.num'); this.spOdo = this.speedo.querySelector('.odo'); this.spTicks = this.speedo.querySelector('.ticks');
-    this.el.append(this.speedo);
+    // dashboard while driving: rev counter and speedometer
+    this.dash = new Dashboard();
+    this.el.append(this.dash.el);
     this.banner = h('div.banner.hidden');
     this.bl = h('div.bl');
     this.el.append(this.tl, this.tr, this.bottom, this.banner, this.bl);
@@ -129,28 +124,10 @@ export class Hud {
     if (ek !== this.extraKey) { this.extraKey = ek; clear(this.extra).append(...parts.map(([k, ic, s]) => h(`div.chip${k}`, icon(ic), s))); }
     // nitro and speedometer while driving
     const v = c.vehicle;
-    this.speedo.classList.toggle('hidden', !v?.active);
+    this.dash.show(!!v?.active);
     if (v?.active) {
-      const max = Math.max(100, Math.ceil(kmh(v.stats.maxSpeed * v.stats.nitroBoost) / 50) * 50);
-      if (max !== this.spMax) {
-        this.spMax = max;
-        let ticks = '';
-        for (let k = 0; k <= max; k += 50) {
-          const a = ((150 + (k / max) * 240) * Math.PI) / 180;
-          const x1 = 70 + Math.cos(a) * 48, y1 = 70 + Math.sin(a) * 48, x2 = 70 + Math.cos(a) * 56, y2 = 70 + Math.sin(a) * 56;
-          ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
-          if (k % 100 === 0) ticks += `<text x="${(70 + Math.cos(a) * 38).toFixed(1)}" y="${(70 + Math.sin(a) * 38 + 3).toFixed(1)}">${k}</text>`;
-        }
-        this.spTicks.innerHTML = ticks;
-      }
-      const sp = kmh(Math.hypot(v.v, v.lat));
-      const f = Math.min(1, sp / max);
-      this.spVal.setAttribute('stroke-dasharray', `${(f * ARC_LEN).toFixed(1)} ${ARC_LEN}`);
-      this.spNeedle.setAttribute('transform', `rotate(${(150 + f * 240).toFixed(1)} 70 70)`);
-      this.spNum.textContent = sp;
-      this.speedo.classList.toggle('nitro', v.nitroOn);
-      const odo = `${(me?.carKm || 0).toFixed(1)} km`;
-      if (odo !== this.spOdoText) { this.spOdoText = odo; this.spOdo.textContent = odo; }
+      this.dash.setScale(Math.max(120, Math.ceil(kmh(v.stats.maxSpeed * v.stats.nitroBoost) / 20) * 20), (ENGINE[v.model] || ENGINE.city).redline);
+      this.dash.update({ kmh: kmh(Math.hypot(v.v, v.lat)), rpm: v.rpm, gear: v.gear, km: me?.carKm || 0, nitro: v.nitroOn, limiter: v.limiter });
     }
     this.nitro.classList.toggle('hidden', !v?.active);
     if (v?.active) {

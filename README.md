@@ -98,6 +98,7 @@ Il salvataggio della partita multigiocatore resta a chi ospita.
 - **Concessionario:** 6 auto, dall'Utilitaria ($1.800) all'Hypercar ($40.000); la vecchia vale il 50% in permuta e le modifiche passano sulla nuova.
 - **Tuning:** sempre dal Garage migliori **velocità**, **accelerazione**, **freni**, **derapata** e **nitro** (5 livelli ciascuno, da $400 a $4.000). L'Hypercar con la velocità al massimo arriva a **170 km/h**; la polizia in auto va a 54 km/h (61 km/h da 3 stelle): con qualsiasi auto la puoi seminare. Le modifiche si vedono (alettone, scarichi, presa d'aria, splitter, neon) e puoi riverniciarla ($300). Col freno a mano l'auto derapa.
 - **Sblocco limitatore:** all'**officina tuning** (chiave inglese sulla mappa) o da un meccanico, $20.000: +120 km/h (+150 km/h sull'Hypercar). In guida hai tachimetro e contachilometri.
+- **Scarico:** marmitta sportiva ($500, motore +50% di volume) o scarico completo ($2.000, +150%, scoppiettii e fiammate al limitatore). Il suono del motore segue i giri e cambia da auto ad auto.
 - **Nitro:** in auto premi **Shift** per 5 secondi di spinta; poi si ricarica in 15 secondi (meglio coi potenziamenti).
 - **Scontrini:** dall'app Prezzi scegli se farli. Con lo scontrino paghi il 24% di tasse su ogni vendita; senza, niente tasse, ma a un controllo fiscale con più di 10 vendite senza scontrino nella giornata la multa è di $500.
 - **Livelli e Luxury:** vendendo l'attività guadagna esperienza e sale di livello (un po' più di clienti a ogni livello). A **livello 10** puoi passare al **Luxury** (app Edificio): molti più clienti e prezzi fino a +200%.
@@ -107,6 +108,7 @@ Il salvataggio della partita multigiocatore resta a chi ospita.
 
 ### Lavoretti illegali e polizia
 
+- I lavoretti extra pagano **+10% per ogni livello** della tua attività in quella partita.
 - **Colpo grosso** (app Lavoretti, uno al giorno): da **$5.000 a $9.000**. Tieni premuto E sul posto per 10 secondi, poi scatta l'allarme (3 stelle) e devi portare il bottino al compratore. Se ti arrestano col bottino ti chiudono **per sempre la filiale**; se hai un solo edificio, **la tua attività chiude per sempre**.
 - La polizia ti insegue **solo se ti vede**: fuori dalla sua vista va dove ti ha visto l'ultima volta e poi ti cerca nei dintorni.
 

@@ -1,7 +1,7 @@
 // Pure economy rules (unit tested). No randomness inside unless a rand() is passed in.
 import {
   BUSINESS_TYPES, LEVELS, DECOR, REVIEW_WINDOW, BILL_PERIOD_DAYS, GUARD_COST_PER_DAY,
-  ROBBERY_SHARE, HACK_PACKAGES, HACK_CLIENTS, PRICE_MIN, PRICE_MAX, QUOTA, SCORE, DELIVERY, FLOOR2, XP, LUXURY, DEMAND_BOOST,
+  ROBBERY_SHARE, HACK_PACKAGES, HACK_CLIENTS, PRICE_MIN, PRICE_MAX, QUOTA, SCORE, DELIVERY, FLOOR2, XP, LUXURY, DEMAND_BOOST, JOB_LEVEL_BONUS,
 } from '../config.js';
 import { clamp } from '../util.js';
 
@@ -49,6 +49,9 @@ export function priceAttract(priceMult) {
 export function clampPrice(m, luxury = false) {
   return clamp(Math.round(m * 20) / 20, PRICE_MIN, luxury ? LUXURY.priceMax : PRICE_MAX);
 }
+
+/** Side jobs pay more at higher business levels: x1 at level 1, x1.9 at level 10. */
+export function jobLevelMult(level = 1) { return 1 + JOB_LEVEL_BONUS * Math.max(0, level - 1); }
 
 /** Business experience: level from total XP (level n -> n+1 needs XP.perLevel * n). */
 export function xpLevel(xp = 0) {

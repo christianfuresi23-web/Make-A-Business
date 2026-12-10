@@ -5,7 +5,7 @@ import {
   RIDE_SECONDS, PICKUP_SECONDS, QUOTA, BUSINESS_TYPES, BUSINESS_IDS, BOT_BUSINESS_IDS, DECOR, LEVELS, SHOP_ITEMS,
   PLAYER_BUFFS, LOOT_TABLE, HACK_PACKAGES, HACK_CLIENTS, ARREST_DAYS, CRIME, POLICE, TOKENS_PER_BUSINESSMAN,
   ALARM_COST, BOT_NAMES, NPC_NAMES, COSMETICS, DEFAULT_APPEARANCE, BILL_PERIOD_DAYS, CAR, STUN, MECH, DEAL, CAR_TUNE,
-  CAR_MODELS, CAR_TRADE_IN, TAX, XP, LUXURY, BIG_JOB, UNLOCK,
+  CAR_MODELS, CAR_TRADE_IN, TAX, XP, LUXURY, BIG_JOB, UNLOCK, EXHAUST,
 } from '../config.js';
 import * as E from './economy.js';
 import {
@@ -245,6 +245,16 @@ export class GameServer {
       case 'tuneCar': this.actTuneCar(p, msg.stat); break;
       case 'paintCar': this.actPaintCar(p, msg.color); break;
       case 'unlockCar': this.actUnlockCar(p); break;
+      case 'exhaust': {
+        const lvl = msg.level === 2 ? 2 : 1;
+        if (!p.car || (p.car.exhaust || 0) >= lvl) return;
+        if (!this.spend(p, EXHAUST.cost[lvl])) return;
+        p.car.exhaust = lvl;
+        this.toast(p, lvl === 2 ? 'toast.exhaustFull' : 'toast.exhaustMuffler', {}, 'good');
+        this.sfx(p, 'upgrade');
+        p.meDirty = true;
+        break;
+      }
       case 'takeBat': this.actTakeBat(p); break;
       case 'swing': this.actSwing(p); break;
       case 'grab': this.actGrab(p, msg.target); break;
@@ -370,7 +380,7 @@ export class GameServer {
     if (net < 0) p.money -= net;
     const first = !p.car;
     const col = CAR.colors.includes(color) ? color : p.car?.color || CAR.colors[0];
-    p.car = { color: col, tune: normTune(p.car?.tune), model: m.id, unlocked: !!p.car?.unlocked, km: 0 };
+    p.car = { color: col, tune: normTune(p.car?.tune), model: m.id, unlocked: !!p.car?.unlocked, exhaust: p.car?.exhaust || 0, km: 0 };
     const parked = this.carOf(p);
     if (parked && parked.kind === 'car') { parked.model = m.id; parked.color = col; parked.hp = 100; }
     p.carHp = 100;
@@ -1489,7 +1499,7 @@ export class GameServer {
     let v = 0;
     if (!item || item.v <= 0) this.toast(p, 'toast.pickEmpty', {}, 'info');
     else {
-      v = Math.round(item.v * (thief ? CRIME.thiefLootMult : 1));
+      v = Math.round(item.v * (thief ? CRIME.thiefLootMult : 1) * this.jobMult(p));
       p.money += v;
       p.today.crime += v;
       this.toast(p, 'toast.pickpocket', { i: `@loot.${item.id}`, v }, 'good');
@@ -1888,7 +1898,14 @@ export class GameServer {
     const pkg = r < 0.5 ? 'data' : r < 0.85 ? 'bank' : 'gov';
     const client = this.rng.pick(HACK_CLIENTS).id;
     const drop = this.rng.pick(this.city.drops).id;
-    return { id: this.newId('C'), pkg, client, drop, reward: E.hackReward(pkg, client, hacker, () => this.rng.next()), days: E.hackPauseDays(pkg, client) };
+    const reward = Math.round((E.hackReward(pkg, client, hacker, () => this.rng.next()) * this.jobMult(p)) / 10) * 10;
+    return { id: this.newId('C'), pkg, client, drop, reward, days: E.hackPauseDays(pkg, client) };
+  }
+
+  /** How much more side jobs pay for this player (their business level in this game). */
+  jobMult(p) {
+    const b = this.bizOf(p);
+    return E.jobLevelMult(b ? E.xpLevel(b.xp).level : 1);
   }
 
   refreshOffers(p) {
@@ -1978,7 +1995,7 @@ export class GameServer {
       offers: p.offers, channel: p.channel ? { kind: p.channel.kind, t: p.channel.t, total: p.channel.total, target: p.channel.target } : null,
       buffs: p.buffs, lawyerShield: p.lawyerShield, maskDay: p.maskDay, shoesDay: p.shoesDay, eliminated: p.eliminated,
       jail: p.jailT > 0, today: p.today, boughtFrom: p.boughtFrom, biz, debt: p.debt || 0, tokens: p.tokens || 0,
-      elimReason: p.elimReason, inCar: p.inCar, carOwned: !!p.car, carColor: p.car?.color || null, carTune: p.car ? normTune(p.car.tune) : null, carModel: p.car ? p.car.model || 'city' : null, carUnlocked: !!p.car?.unlocked, carKm: Math.round((p.car?.km || 0) * 100) / 100, car: (() => { const c = this.carOf(p); return c ? { id: c.id, hp: Math.round(c.hp), kind: c.kind } : null; })(),
+      elimReason: p.elimReason, inCar: p.inCar, carOwned: !!p.car, carColor: p.car?.color || null, carTune: p.car ? normTune(p.car.tune) : null, carModel: p.car ? p.car.model || 'city' : null, carUnlocked: !!p.car?.unlocked, carExhaust: p.car?.exhaust || 0, jobMult: this.jobMult(p), carKm: Math.round((p.car?.km || 0) * 100) / 100, car: (() => { const c = this.carOf(p); return c ? { id: c.id, hp: Math.round(c.hp), kind: c.kind } : null; })(),
       stun: Math.max(0, p.stunUntil - this.time), grabbedBy: p.grabbedBy, grabbing: p.grabbing, bat: p.bat,
       jailUntil: p.scene === 'jail' ? p.jailUntil : 0, jailed: p.scene === 'jail',
       ...this.jobsMe(p, b), bigOffer: p.bigOffer || null,

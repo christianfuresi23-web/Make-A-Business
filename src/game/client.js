@@ -5,6 +5,7 @@ import { NET_VERSION, BUSINESS_TYPES, DAY_START_MIN, DAY_END_MIN, STUN } from '.
 import { generateCity, collidersNear, groundY, insideBusiness, plotToWorld, BIZ, upperColliders, upperCeiling } from '../sim/citygen.js';
 import { jobTarget, carAction, footAction, holdOk, BreakdownView, branchRegister, unlockAction } from './jobsclient.js';
 import { carStats } from '../sim/carstats.js';
+import { EngineSound } from './enginesound.js';
 import { LOBBY, lobbyColliders, lobbyCameraBoxes, insideVan, BAT_RACK } from '../sim/lobbylayout.js';
 import { JAIL, jailColliders } from '../sim/jaillayout.js';
 import { JailView } from '../render/jailview.js';
@@ -98,6 +99,7 @@ export class GameClient {
     this.vanSent = null;
     this.carMeshes = new Map();
     this.breakdowns = new BreakdownView(this);
+    this.engineSound = new EngineSound(app.audio);
     this.upperCols = [];
     this.zaps = [];
     this.smokes = [];
@@ -833,6 +835,7 @@ export class GameClient {
   // ------------------------------------------------------------------ per frame
   frame(dt) {
     if (this.destroyed || !this.myId) return;
+    if (this.engineSound.on && (!this.vehicle.active || this.view !== 'city')) this.engineSound.stop();
     this.handleKeys();
     this.tickClock();
     if (this.cutscene.active) {
@@ -972,8 +975,16 @@ export class GameClient {
     const before = v.hp;
     v.boost = (this.mine?.buffs?.tuneup || 0) >= (this.state?.day || 0) ? 1.1 : 1;
     v.stats = carStats(this.mine?.carTune, this.mine?.carModel, this.mine?.carUnlocked);
+    v.model = this.mine?.carModel || 'city';
     v.update(dt, (x, z, r) => this.cityColliders(x, z, r), frozen);
     if (v.nitroStarted) { v.nitroStarted = false; this.audio.play('nitro'); }
+    // engine sound in sync with the revs; pops and flames from a full exhaust at the limiter
+    const ex = this.mine?.carExhaust || 0;
+    this.engineSound.start(v.model, ex);
+    this.engineSound.update(v.rpm, v.throttle, v.limiter);
+    this.popT = (this.popT || 0) - dt;
+    if (ex >= 1 && ((v.limiter && ex >= 2) || v.lifted) && this.popT <= 0) { this.popT = v.limiter ? 0.12 : 0.25; this.engineSound.pop(); }
+    this.exhaustFlame = ex >= 2 && v.limiter;
     if (v.crash > 6) this.audio.play('crash');
     if (before > 0 && v.hp <= 0) this.toast(t('toast.carBroken'), 'bad');
     ctrl.pos.set(v.x, 0.12, v.z);
@@ -1067,8 +1078,11 @@ export class GameClient {
           c.mesh.add(fl);
           c.mesh.userData.flame = fl;
         }
-        fl.visible = mine && this.vehicle.nitroOn;
-        if (fl.visible) fl.scale.set(1, 1, 0.8 + Math.random() * 0.6);
+        fl.visible = mine && (this.vehicle.nitroOn || (this.exhaustFlame && Math.random() < 0.7));
+        if (fl.visible) {
+          fl.material.color.set(this.vehicle.nitroOn ? '#5ad1ff' : '#ff8a1f');
+          fl.scale.set(1, 1, 0.8 + Math.random() * 0.6);
+        }
       }
       // tyre smoke while drifting
       if (mine && Math.abs(this.vehicle.lat) > 3.2) {
@@ -1437,6 +1451,7 @@ export class GameClient {
     this.chat.close?.();
     this.vehicle.exit();
     this.breakdowns.clear();
+    this.engineSound.stop(true);
     for (const e of this.players.values()) e.ch.dispose();
     for (const n of this.npcs.values()) n.ch.dispose();
     for (const o of this.cops.values()) o.ch.dispose();

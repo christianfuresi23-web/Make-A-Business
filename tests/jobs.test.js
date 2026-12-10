@@ -583,3 +583,21 @@ describe('big jobs', () => {
     expect(inboxes[0].some((m) => m.t === 'eliminated' && m.reason === 'seized')).toBe(true);
   });
 });
+
+describe('side jobs pay more at higher levels', () => {
+  it('+10% per business level, only for this game', () => {
+    expect(E.jobLevelMult(1)).toBe(1);
+    expect(E.jobLevelMult(10)).toBeCloseTo(1.9);
+    const { srv, pl, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    const b = make(0, 'gym');
+    while (E.xpLevel(b.xp).level < 10) srv.addXp(b, 50);
+    expect(srv.jobMult(p)).toBeCloseTo(1.9);
+    for (let i = 0; i < 5; i++) expect(srv.makeBigJob(p).reward).toBeGreaterThanOrEqual(5000 * 1.9);
+    // a new game: a new business, level 1 again
+    const fresh = setup();
+    fresh.startDay();
+    expect(fresh.srv.jobMult(fresh.pl())).toBe(1);
+  });
+});

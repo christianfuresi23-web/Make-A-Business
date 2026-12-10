@@ -1,6 +1,6 @@
 // Local driving: arcade car physics for the car you are driving (the host only receives the result).
 import * as THREE from 'three';
-import { CAR } from '../config.js';
+import { CAR, ENGINE } from '../config.js';
 import { clamp, damp } from '../util.js';
 import { carStats } from '../sim/carstats.js';
 
@@ -16,6 +16,7 @@ export class VehicleController {
     this.x = 0; this.z = 0; this.ry = 0; this.v = 0; this.hp = 100;
     this.lat = 0; // sideways speed (drifting)
     this.stats = carStats();
+    this.rpm = 900; this.gear = 1; this.limiter = false; this.throttle = 0; this.model = 'city';
     this.nitroT = 0;  // nitro left (seconds)
     this.nitroCd = 0; // recharge left (seconds)
     this.steerVis = 0;
@@ -60,13 +61,15 @@ export class VehicleController {
     const nitro = this.nitroT > 0;
     const top = S.maxSpeed * (this.boost || 1) * (this.hp < 30 ? 0.6 : 1) * (nitro ? S.nitroBoost : 1);
     let a = 0;
-    if (!broken && fw) a = this.v < -0.3 ? S.brake : S.accel * (nitro ? S.nitroAccel : 1) * (1 - Math.max(0, this.v) / top);
-    else if (!broken && nitro && this.v >= 0) a = S.accel * S.nitroAccel * (1 - Math.max(0, this.v) / top);
+    // the push fades near top speed (and the car really gets there)
+    const push = 1 - (Math.max(0, this.v) / top) ** 2;
+    if (!broken && fw) a = this.v < -0.3 ? S.brake : S.accel * (nitro ? S.nitroAccel : 1) * push;
+    else if (!broken && nitro && this.v >= 0) a = S.accel * S.nitroAccel * push;
     if (!broken && bw) a = this.v > 0.3 ? -S.brake : -S.accel * 0.6 * (1 - Math.max(0, -this.v) / CAR.reverse);
     this.v += a * dt;
     if (!fw && !bw && !nitro) this.v = damp(this.v, 0, 0.9, dt);
     if (hand) this.v = damp(this.v, 0, S.driftLoss, dt);
-    this.v -= this.v * 0.04 * dt;
+    if (!fw) this.v -= this.v * 0.04 * dt; // rolling resistance when you lift off
     this.v = clamp(this.v, -CAR.reverse, top);
     // steering: needs some speed, softer at high speed, sharper with the handbrake
     const steerIn = (left ? 1 : 0) - (right ? 1 : 0);
@@ -87,6 +90,7 @@ export class VehicleController {
     this.v = (fwd < 0 ? -1 : 1) * Math.sqrt(Math.max(0, fwd * fwd + back));
     if (Math.abs(this.lat) < 0.02) this.lat = 0;
     sp = Math.hypot(this.v, this.lat);
+    this.updateEngine(dt, fw && !broken, top);
     // move with collisions (three circles along the body)
     const steps = Math.max(1, Math.ceil((sp * dt) / 0.4));
     let hitSpeed = 0;
@@ -123,6 +127,25 @@ export class VehicleController {
     if (hitSpeed > 6) this.hp = Math.max(0, this.hp - (hitSpeed - 5) * 2.2);
     this.crash = hitSpeed;
     return { moving: sp > 0.3 };
+  }
+
+  /** Six-speed gearbox: rpm and gear follow the speed; full throttle at top speed hits the rev limiter. */
+  updateEngine(dt, gas, top) {
+    const voice = ENGINE[this.model] || ENGINE.city;
+    const red = voice.redline, sp = Math.abs(this.v);
+    const frac = sp / this.stats.maxSpeed;
+    const gear = Math.max(1, Math.min(6, Math.floor(frac * 6) + 1));
+    const inGear = Math.min(1, frac * 6 - (gear - 1));
+    let rpm = (gear === 1 ? 950 : red * 0.5) + inGear * (red - (gear === 1 ? 950 : red * 0.5));
+    if (sp < 0.6) rpm = gas ? 2600 : 900;
+    this.limiter = gas && sp >= top * 0.985;
+    if (this.limiter) rpm = red - Math.random() * 450;
+    this.rpm += (Math.min(red, rpm) - this.rpm) * Math.min(1, dt * 12);
+    this.gear = this.v < -0.3 ? 'R' : gear;
+    const wasGas = this.throttle > 0.5;
+    this.throttle += ((gas ? 1 : 0) - this.throttle) * Math.min(1, dt * 8);
+    // lifting off at high revs: the exhaust pops
+    this.lifted = wasGas && !gas && this.rpm > red * 0.6;
   }
 
   /** Chase camera behind the car; the mouse can look around and it drifts back behind. */
