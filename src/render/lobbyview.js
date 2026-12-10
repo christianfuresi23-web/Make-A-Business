@@ -172,6 +172,14 @@ export function batGeometry() {
   return new THREE.LatheGeometry(pts, 14);
 }
 
+function batSignTexture() {
+  const [c, g] = canvas(512, 128);
+  g.fillStyle = '#16121f'; roundRect(g, 4, 4, 504, 120, 26); g.fill();
+  g.strokeStyle = '#ff4fd8'; g.lineWidth = 6; roundRect(g, 12, 12, 488, 104, 22); g.stroke();
+  g.fillStyle = '#ffffff'; g.font = `${t('lobby.bats').length > 12 ? 46 : 58}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t('lobby.bats'), 256, 68);
+  return tex(c);
+}
+
 function mirrorTexture() {
   const [c, g] = canvas(256, 512);
   const grd = g.createLinearGradient(0, 0, 256, 512);
@@ -617,12 +625,8 @@ export class LobbyView {
       const m = this.mesh(bat, foam[i], bx - 0.42 + i * 0.28, 0.12, bz - 0.12, { cast: true });
       m.rotation.set(-0.22, 0.2 * (i - 1.5), 0.05 * (i - 1.5));
     });
-    // a little sign: FOAM BATS
-    const [c, g] = canvas(512, 128);
-    g.fillStyle = '#16121f'; roundRect(g, 4, 4, 504, 120, 26); g.fill();
-    g.strokeStyle = '#ff4fd8'; g.lineWidth = 6; roundRect(g, 12, 12, 488, 104, 22); g.stroke();
-    g.fillStyle = '#ffffff'; g.font = `58px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t('lobby.bats'), 256, 68);
-    this.batSign = this.mesh(new THREE.PlaneGeometry(1.5, 0.375), new THREE.MeshBasicMaterial({ map: tex(c), transparent: true, toneMapped: false }), bx, 1.75, -D + 0.07, { cast: false });
+    // a little sign: FOAM BATS (redrawn when the language changes)
+    this.batSign = this.mesh(new THREE.PlaneGeometry(1.5, 0.375), new THREE.MeshBasicMaterial({ map: batSignTexture(), transparent: true, toneMapped: false }), bx, 1.75, -D + 0.07, { cast: false });
     void p;
   }
 
@@ -692,6 +696,7 @@ export class LobbyView {
   }
 
   refreshLabels() {
+    if (this.batSign) { this.batSign.material.map.dispose(); this.batSign.material.map = batSignTexture(); this.batSign.material.needsUpdate = true; }
     for (const [m, key] of [[this.wardrobeSign, 'lobby.wardrobe'], [this.shopSign, 'lobby.shop']]) {
       const s = m.userData.sign;
       m.material.map.dispose();
