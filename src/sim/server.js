@@ -5,7 +5,7 @@ import {
   RIDE_SECONDS, PICKUP_SECONDS, QUOTA, BUSINESS_TYPES, BUSINESS_IDS, BOT_BUSINESS_IDS, DECOR, LEVELS, SHOP_ITEMS,
   PLAYER_BUFFS, LOOT_TABLE, HACK_PACKAGES, HACK_CLIENTS, ARREST_DAYS, CRIME, POLICE, TOKENS_PER_BUSINESSMAN,
   ALARM_COST, BOT_NAMES, NPC_NAMES, COSMETICS, DEFAULT_APPEARANCE, BILL_PERIOD_DAYS, CAR, STUN, MECH, DEAL, CAR_TUNE,
-  CAR_MODELS, CAR_TRADE_IN, TAX, XP, LUXURY, BIG_JOB,
+  CAR_MODELS, CAR_TRADE_IN, TAX, XP, LUXURY, BIG_JOB, UNLOCK,
 } from '../config.js';
 import * as E from './economy.js';
 import {
@@ -99,6 +99,16 @@ export class GameServer {
         const num = (v, d) => (Number.isFinite(+v) ? +v : d);
         car.x = num(msg.car[0], car.x); car.z = num(msg.car[1], car.z); car.ry = num(msg.car[2], 0); car.v = num(msg.car[3], 0);
         car.hp = clamp(num(msg.car[4], car.hp), 0, 100);
+        // odometer: what the car really covered (teleports and respawns don't count)
+        if (p.car && car.kind === 'car' && Number.isFinite(car.lx)) {
+          const moved = dist(car.lx, car.lz, car.x, car.z);
+          if (moved < 60) {
+            const before = Math.floor((p.car.km || 0) * 20);
+            p.car.km = (p.car.km || 0) + moved / 1000;
+            if (Math.floor(p.car.km * 20) !== before) p.meDirty = true; // every 50 m
+          }
+        }
+        car.lx = car.x; car.lz = car.z;
         p.x = car.x; p.z = car.z;
       }
       return;
@@ -234,6 +244,7 @@ export class GameServer {
       case 'repairCar': this.actRepairCar(p); break;
       case 'tuneCar': this.actTuneCar(p, msg.stat); break;
       case 'paintCar': this.actPaintCar(p, msg.color); break;
+      case 'unlockCar': this.actUnlockCar(p); break;
       case 'takeBat': this.actTakeBat(p); break;
       case 'swing': this.actSwing(p); break;
       case 'grab': this.actGrab(p, msg.target); break;
@@ -359,7 +370,7 @@ export class GameServer {
     if (net < 0) p.money -= net;
     const first = !p.car;
     const col = CAR.colors.includes(color) ? color : p.car?.color || CAR.colors[0];
-    p.car = { color: col, tune: normTune(p.car?.tune), model: m.id };
+    p.car = { color: col, tune: normTune(p.car?.tune), model: m.id, unlocked: !!p.car?.unlocked, km: 0 };
     const parked = this.carOf(p);
     if (parked && parked.kind === 'car') { parked.model = m.id; parked.color = col; parked.hp = 100; }
     p.carHp = 100;
@@ -379,6 +390,29 @@ export class GameServer {
     if (!this.spend(p, cost)) return;
     p.car.tune[stat] = lvl + 1;
     this.toast(p, 'toast.tuned', { s: `#tune.${stat}`, n: lvl + 1 }, 'good');
+    this.sfx(p, 'upgrade');
+    this.stateDirty = true; p.meDirty = true;
+  }
+
+  /** The mechanic unlocks the speed limiter: at the city garage, or at a mechanic's shop (who gets paid). */
+  actUnlockCar(p) {
+    if (!p.car || p.car.unlocked || p.scene !== 'city') return;
+    const g = this.city.garage;
+    let mech = null;
+    for (const b of this.biz.values()) {
+      if (b.type !== 'mechanic' || b.ownerId === p.id || !E.isOpen(b, this.day)) continue;
+      const [lx, lz] = plotToWorld(this.plotOf(b), ...BIZ.lotFront);
+      if (dist(p.x, p.z, lx, lz) <= UNLOCK.range) { mech = b; break; }
+    }
+    if (!mech && dist(p.x, p.z, g.x, g.z) > UNLOCK.range) { this.toast(p, 'toast.tooFar', {}, 'bad'); return; }
+    if (!this.spend(p, UNLOCK.cost)) return;
+    p.car.unlocked = true;
+    if (mech) {
+      const owner = this.players.get(mech.ownerId);
+      mech.register += this.sale(mech, UNLOCK.cost, 40);
+      if (owner) { this.toast(owner, 'toast.unlockSold', { n: p.name, v: UNLOCK.cost }, 'good'); this.sfx(owner, 'cash'); }
+    }
+    this.toast(p, 'toast.unlocked', { v: (p.car.model === 'hyper' ? UNLOCK.hyperKmh : UNLOCK.kmh) }, 'good');
     this.sfx(p, 'upgrade');
     this.stateDirty = true; p.meDirty = true;
   }
@@ -1944,7 +1978,7 @@ export class GameServer {
       offers: p.offers, channel: p.channel ? { kind: p.channel.kind, t: p.channel.t, total: p.channel.total, target: p.channel.target } : null,
       buffs: p.buffs, lawyerShield: p.lawyerShield, maskDay: p.maskDay, shoesDay: p.shoesDay, eliminated: p.eliminated,
       jail: p.jailT > 0, today: p.today, boughtFrom: p.boughtFrom, biz, debt: p.debt || 0, tokens: p.tokens || 0,
-      elimReason: p.elimReason, inCar: p.inCar, carOwned: !!p.car, carColor: p.car?.color || null, carTune: p.car ? normTune(p.car.tune) : null, carModel: p.car ? p.car.model || 'city' : null, car: (() => { const c = this.carOf(p); return c ? { id: c.id, hp: Math.round(c.hp), kind: c.kind } : null; })(),
+      elimReason: p.elimReason, inCar: p.inCar, carOwned: !!p.car, carColor: p.car?.color || null, carTune: p.car ? normTune(p.car.tune) : null, carModel: p.car ? p.car.model || 'city' : null, carUnlocked: !!p.car?.unlocked, carKm: Math.round((p.car?.km || 0) * 100) / 100, car: (() => { const c = this.carOf(p); return c ? { id: c.id, hp: Math.round(c.hp), kind: c.kind } : null; })(),
       stun: Math.max(0, p.stunUntil - this.time), grabbedBy: p.grabbedBy, grabbing: p.grabbing, bat: p.bat,
       jailUntil: p.scene === 'jail' ? p.jailUntil : 0, jailed: p.scene === 'jail',
       ...this.jobsMe(p, b), bigOffer: p.bigOffer || null,

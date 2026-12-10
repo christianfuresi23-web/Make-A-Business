@@ -5,7 +5,7 @@ import { icon, starIcons } from './icons.js';
 import { appIcon } from './appicons.js';
 import { t, tPool } from '../i18n.js';
 import { formatMoney, formatClock } from '../util.js';
-import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2, CAR_TUNE, POLICE, CAR_MODELS, CAR_TRADE_IN, TAX, LUXURY } from '../config.js';
+import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2, CAR_TUNE, POLICE, CAR_MODELS, CAR_TRADE_IN, TAX, LUXURY, UNLOCK } from '../config.js';
 import { makeCar } from '../render/props.js';
 import { TUNE_STATS, carStats, tuneCost, kmh, zeroTo50, brakeFrom60, normTune, carModel } from '../sim/carstats.js';
 import * as E from '../sim/economy.js';
@@ -98,7 +98,7 @@ export class Phone {
       jobs: [me.contract, me.offers, me.channel?.kind, me.bigOffer, !!me.branch],
       bag: [c.app.profile.items, me.buffs, me.shoesDay, me.maskDay, me.lawyerShield, c.phase],
       city: [(st.biz || []).map((x) => [x.id, x.level, x.pausedUntil, x.ownerOnline, x.price, x.ownerName])],
-      garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type, me.carTune, me.carModel, this.carPick],
+      garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type, me.carTune, me.carModel, this.carPick, me.carUnlocked, Math.floor(me.carKm || 0)],
       prices: [b.priceMult, b.type, b.luxury, me.biz?.receipts, me.biz?.unprinted],
       orders: [me.orders, me.rides, me.breakdown, me.deals, me.order, b.type],
       realestate: [me.branch, me.money, (st.biz || []).map((x) => x.plot), this.rePlot, b.type],
@@ -296,7 +296,7 @@ export class Phone {
       // tuning: 5 levels of speed, acceleration, brakes and drift
       if (!me.carOwned) body.append(h('div.card', small(t('garage.needCar'))));
       else {
-        const tune = normTune(me.carTune), now = carStats(tune, me.carModel);
+        const tune = normTune(me.carTune), now = carStats(tune, me.carModel, me.carUnlocked);
         const val = (k, s) => (k === 'speed' ? t('tune.speed.v', { v: kmh(s.maxSpeed) }) : k === 'accel' ? t('tune.accel.v', { v: zeroTo50(s).toFixed(1) })
           : k === 'brake' ? t('tune.brake.v', { v: brakeFrom60(s).toFixed(1) }) : k === 'nitro' ? t('tune.nitro.v', { v: kmh(s.maxSpeed * s.nitroBoost), s: s.nitroTime.toFixed(1), r: s.nitroRecharge.toFixed(0) })
           : t('tune.drift.v', { v: Math.round((s.driftSteer / 1.5) * 100) }));
@@ -306,7 +306,7 @@ export class Phone {
           small(t('garage.police', { v: kmh(POLICE.carSpeed), w: kmh(POLICE.carSpeed + POLICE.carPerStar) })));
         for (const k of TUNE_STATS) {
           const lvl = tune[k], cost = tuneCost(lvl);
-          const next = cost != null ? carStats({ ...tune, [k]: lvl + 1 }, me.carModel) : null;
+          const next = cost != null ? carStats({ ...tune, [k]: lvl + 1 }, me.carModel, me.carUnlocked) : null;
           const dots = h('span.tune-dots', ...Array.from({ length: CAR_TUNE.max }, (_, i) => h(`i${i < lvl ? '.on' : ''}`)));
           card.append(h('div.tune-row',
             h('div.bigico', icon(`tune_${k}`)),
@@ -315,6 +315,10 @@ export class Phone {
               ? h('button.btn.small.green', { disabled: (me.money || 0) < cost, on: { click: () => { c.action('tuneCar', { stat: k }); setTimeout(() => this.refresh(), 300); } } }, t('tune.up', { c: formatMoney(cost) }))
               : h('span', { style: { fontWeight: 900 } }, icon('check'), ' ', t('tune.max'))));
         }
+        // the mechanic's limiter unlock and the odometer
+        body.append(h('div.card', h('div', { style: { fontWeight: 900 } }, icon('wrench'), ' ', t('unlock.title')),
+          small(me.carUnlocked ? t('unlock.done') : t('unlock.desc', { v: me.carModel === 'hyper' ? UNLOCK.hyperKmh : UNLOCK.kmh, c: formatMoney(UNLOCK.cost) })),
+          small(t('garage.odo', { v: (me.carKm || 0).toFixed(1) }))));
         body.append(card, shop);
         // repaint
         const pick = this.carColor && this.carColor !== me.carColor ? this.carColor : null;

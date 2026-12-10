@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { NET_VERSION, BUSINESS_TYPES, DAY_START_MIN, DAY_END_MIN, STUN } from '../config.js';
 import { generateCity, collidersNear, groundY, insideBusiness, plotToWorld, BIZ, upperColliders, upperCeiling } from '../sim/citygen.js';
-import { jobTarget, carAction, footAction, holdOk, BreakdownView, branchRegister } from './jobsclient.js';
+import { jobTarget, carAction, footAction, holdOk, BreakdownView, branchRegister, unlockAction } from './jobsclient.js';
 import { carStats } from '../sim/carstats.js';
 import { LOBBY, lobbyColliders, lobbyCameraBoxes, insideVan, BAT_RACK } from '../sim/lobbylayout.js';
 import { JAIL, jailColliders } from '../sim/jaillayout.js';
@@ -971,7 +971,7 @@ export class GameClient {
     const frozen = this.anyUiOpen() || (this.mine?.stun || 0) > 0;
     const before = v.hp;
     v.boost = (this.mine?.buffs?.tuneup || 0) >= (this.state?.day || 0) ? 1.1 : 1;
-    v.stats = carStats(this.mine?.carTune, this.mine?.carModel);
+    v.stats = carStats(this.mine?.carTune, this.mine?.carModel, this.mine?.carUnlocked);
     v.update(dt, (x, z, r) => this.cityColliders(x, z, r), frozen);
     if (v.nitroStarted) { v.nitroStarted = false; this.audio.play('nitro'); }
     if (v.crash > 6) this.audio.play('crash');
@@ -1247,7 +1247,7 @@ export class GameClient {
     if (free && !stunned && this.view === 'city' && st?.phase === 'day' && me && !me.eliminated && this.jailT <= 0) {
       if (this.vehicle.active) {
         eAct = { text: t('prompt.carOut'), icon: 'car', run: () => this.leaveCar() };
-        const ca = carAction(this);
+        const ca = carAction(this) || unlockAction(this, pos);
         if (ca?.info) infos.push({ icon: 'car', text: ca.info }); else if (ca) fAct = ca;
         if (this.vehicle.hp < 30) infos.push({ icon: 'wrench', text: this.vehicle.hp <= 0 ? t('prompt.carDead') : t('prompt.carDamaged') });
       } else if (!eAct && !me.grabbing) {
@@ -1317,6 +1317,8 @@ export class GameClient {
         const ja = footAction(this, { pos, myB, nearCounter: this.nearOwnCounter });
         if (ja?.info) infos.push({ icon: 'taxi', text: ja.info }); else if (ja) eAct = ja;
       }
+      // the mechanic can unlock your car's limiter
+      if (!fAct) { const ua = unlockAction(this, pos); if (ua?.info) infos.push({ icon: 'wrench', text: ua.info }); else if (ua) fAct = ua; }
       // the till of your branch
       const br = branchRegister(this);
       if (!fAct && br && br.register > 0 && Math.hypot(pos.x - br.x, pos.z - br.z) < 5.2) {

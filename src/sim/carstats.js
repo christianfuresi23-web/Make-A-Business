@@ -1,5 +1,5 @@
 // Car performance from the model and the tuning levels (shared by the host, the driver's client and the phone).
-import { CAR, CAR_TUNE, CAR_MODELS, NITRO } from '../config.js';
+import { CAR, CAR_TUNE, CAR_MODELS, NITRO, UNLOCK } from '../config.js';
 
 export const TUNE_STATS = ['speed', 'accel', 'brake', 'drift', 'nitro'];
 
@@ -15,10 +15,13 @@ export function carModel(id) { return CAR_MODELS.find((m) => m.id === id) || CAR
 /** Price of the next level of a stat that is at `level` now, or null at the top. */
 export function tuneCost(level) { return CAR_TUNE.cost[level] ?? null; }
 
-export function carStats(tune, model = 'city') {
+/** Extra top speed (m/s) once the mechanic has unlocked the limiter. */
+export function unlockBonus(model) { return (model === 'hyper' ? UNLOCK.hyperKmh : UNLOCK.kmh) / 3.6; }
+
+export function carStats(tune, model = 'city', unlocked = false) {
   const t = normTune(tune), m = carModel(model);
   return {
-    maxSpeed: m.speed * (1 + 0.08 * t.speed),        // +8% top speed per level
+    maxSpeed: m.speed * (1 + 0.08 * t.speed) + (unlocked ? unlockBonus(m.id) : 0), // +8% per level, + the unlock
     accel: m.accel * (1 + 0.16 * t.accel),           // +16% acceleration per level
     brake: m.brake * (1 + 0.15 * t.brake),           // +15% braking per level
     steer: m.steer * (1 + 0.04 * t.drift),

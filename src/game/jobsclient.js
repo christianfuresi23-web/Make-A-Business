@@ -1,6 +1,6 @@
 // Client side of the v0.3 jobs: where to go (beacon, maps, HUD), E/F prompts, and the broken-down cars on the road.
 import * as THREE from 'three';
-import { TAXI } from '../config.js';
+import { TAXI, UNLOCK } from '../config.js';
 import { makeCar } from '../render/props.js';
 import { plotToWorld, BIZ } from '../sim/citygen.js';
 import { t } from '../i18n.js';
@@ -64,6 +64,24 @@ export function jobChip(c) {
   if (me.breakdown) return ['wrench', t('orders.breakdown', { v: formatMoney(me.breakdown.reward) })];
   if ((me.deals || []).length) return ['dealer', `${t('orders.dealTitle')}: ${me.deals.length}`];
   return null;
+}
+
+/** The mechanic's limiter unlock: at the city garage or at another player's mechanic shop. */
+export function unlockAction(c, pos) {
+  const me = c.mine, st = c.state;
+  if (!me?.carOwned || !c.city || c.phase !== 'day') return null;
+  const near = (x, z) => Math.hypot(pos.x - x, pos.z - z) <= UNLOCK.range - 1;
+  let at = near(c.city.garage.x, c.city.garage.z);
+  for (const b of st?.biz || []) {
+    if (at) break;
+    if (b.type !== 'mechanic' || b.ownerId === c.myId) continue;
+    const [x, z] = plotToWorld(c.city.plots[b.plot], ...BIZ.lotFront);
+    at = near(x, z);
+  }
+  if (!at) return null;
+  if (me.carUnlocked) return { info: t('unlock.done') };
+  const kmh = me.carModel === 'hyper' ? UNLOCK.hyperKmh : UNLOCK.kmh;
+  return { text: t('unlock.prompt', { v: kmh, c: formatMoney(UNLOCK.cost) }), icon: 'wrench', run: () => c.action('unlockCar') };
 }
 
 /** F while driving: taxi pick up / drop off, deliveries from the car. */

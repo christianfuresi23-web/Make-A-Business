@@ -1,7 +1,7 @@
 // Game data and balance. Every number that shapes the economy lives here so it can be tuned in one place.
 
-export const GAME_VERSION = '0.5.0';
-export const NET_VERSION = 6;
+export const GAME_VERSION = '0.5.1';
+export const NET_VERSION = 7;
 export const MAX_PLAYERS = 10;
 export const MAX_SLOTS = 3;
 export const DEFAULT_BOTS = 3;
@@ -201,6 +201,8 @@ export const CAR_MODELS = [
   { id: 'hyper',  price: 40000, speed: 33.75, accel: 17,   brake: 38, steer: 2.9 },
 ];
 export const CAR_TRADE_IN = 0.5; // what your old car is worth when you buy another model
+// At the mechanic: unlock the speed limiter (+120 km/h, +150 km/h on the hypercar).
+export const UNLOCK = { cost: 20000, kmh: 120, hyperKmh: 150, range: 12 };
 // Nitro (Shift while driving): 5 s of extra speed, 15 s to recharge; better with each tuning level.
 export const NITRO = { boost: 1.25, perLevel: 0.05, accel: 1.6, time: 5, timePerLevel: 0.5, recharge: 15, rechargePerLevel: 1.2 };
 // Receipts: 24% tax on every sale with a receipt; without, no tax but a check can fine you.

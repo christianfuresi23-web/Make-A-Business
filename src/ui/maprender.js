@@ -114,6 +114,7 @@ export function buildMarkers(client, { policeNear = 0, players = true, labels = 
     const rival = myBiz && !mine && b.type === myBiz.type;
     out.push({ x, z, icon: BUSINESS_TYPES[b.type].icon, color: mine ? '#ffd23f' : rival ? '#ef476f' : '#ffffff', r: mine ? 14 : 11, label: labels ? b.ownerName : null, top: mine });
   }
+  if (city.garage) out.push({ x: city.garage.x, z: city.garage.z, icon: 'wrench', color: '#ff9f1c', r: 11 });
   const st = city.station;
   out.push({ x: st.door[0], z: st.door[1], icon: 'police', color: '#a2d2ff', r: 12 });
   const c = client.mine?.contract;

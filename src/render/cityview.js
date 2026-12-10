@@ -35,6 +35,7 @@ export class CityView {
     this.buildProps();
     this.buildOutskirts();
     this.buildTraffic();
+    this.buildGarage();
     for (const p of city.plots) this.setPlot(p.index, null);
     this.myBeacon = makeBeacon('#ffd23f', 70);
     this.myBeacon.visible = false;
@@ -121,6 +122,7 @@ export class CityView {
       // street lamps along the sidewalk
       const inset = 0.7;
       const fronts = this.city.plots.filter((p) => p.i === blk.i && p.j === blk.j).map((p) => plotToWorld(p, 0, LOT.d / 2));
+      if (this.city.garage) fronts.push([this.city.garage.x, this.city.garage.z]); // keep lamps away from the garage sign
       const ok = (x, z) => fronts.every(([fx, fz]) => Math.hypot(fx - x, fz - z) > 7);
       for (let s = 12; s < CITY.block - 8; s += 16) {
         for (const spot of [[blk.x0 + s, blk.z0 + inset, Math.PI], [blk.x0 + s, blk.z1 - inset, 0], [blk.x0 + inset, blk.z0 + s, -Math.PI / 2], [blk.x1 - inset, blk.z0 + s, Math.PI / 2]]) {
@@ -457,6 +459,29 @@ export class CityView {
       pt.add(x, 0, z, ry, s); p1.add(x, 0, z, ry, s, s, s, c); p2.add(x, 0, z, ry, s, s, s, c);
     }
     this.root.add(pt.build({ cast: false }), p1.build({ cast: false }), p2.build({ cast: false }));
+  }
+
+  // ------------------------------------------------------------------ the tuning garage (limiter unlock)
+  buildGarage() {
+    const g = this.city.garage;
+    if (!g) return;
+    const z = g.block.z0 + 2.6;
+    const b = new Batcher();
+    for (const dx of [-3.2, 3.2]) b.box(g.x + dx, 2.4, z, 0.25, 4.8, 0.25, '#2b2d42');
+    b.box(g.x, 4.6, z + 0.12, 7.2, 1.7, 0.2, '#1b1530');
+    // tyre stacks and an oil drum by the sign
+    for (const [dx, n] of [[-4.6, 3], [4.8, 2]]) for (let i = 0; i < n; i++) b.box(g.x + dx, 0.32 + i * 0.36, z + 0.8, 0.95, 0.34, 0.95, '#1c1c1f');
+    b.box(g.x + 3.6, 0.6, z + 1.2, 0.8, 1.2, 0.8, '#c1121f');
+    this.root.add(b.build(VERTEX_TOON));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 1.4), new THREE.MeshBasicMaterial({ map: textTexture([t('city.garage')], { w: 768, h: 160, bg: '#ff9f1c', fg: '#1b1530', border: '#1b1530' }), toneMapped: false }));
+    sign.position.set(g.x, 4.6, z - 0.0);
+    sign.rotation.y = Math.PI;
+    this.root.add(sign);
+    // a glowing ring on the ground: park here
+    const ring = new THREE.Mesh(new THREE.RingGeometry(3.6, 4.2, 40), glow('#ff9f1c', 1.2));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(g.x, 0.16, g.z - 1.5);
+    this.root.add(ring);
   }
 
   // ------------------------------------------------------------------ business plots

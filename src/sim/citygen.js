@@ -312,7 +312,11 @@ export function generateCity(seed = 1234) {
     drops.push({ id: drops.length + 1, x, z, node });
   }
 
-  const city = { seed, blocks, plots, colliders, nodes, adj, station, drops, half: HALF };
+  // the tuning garage: always open, on the north side of the first industrial block
+  const gblk = blocks.find((b) => b.kind === 'industrial') || blocks[0];
+  const gnode = edgeMid[`${gblk.i},${gblk.j},n`];
+  const garage = { x: nodes[gnode][0], z: nodes[gnode][1], node: gnode, block: { x0: gblk.x0, z0: gblk.z0, x1: gblk.x1, z1: gblk.z1 } };
+  const city = { seed, blocks, plots, colliders, nodes, adj, station, drops, garage, half: HALF };
   buildGrids(city);
   return city;
 }

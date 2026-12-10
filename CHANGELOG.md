@@ -1,5 +1,10 @@
 # Novità
 
+## v0.5.1
+
+- Contachilometri: in auto c'è il tachimetro a lancetta (km/h) con i chilometri totali dell'auto, che trovi anche nell'app Garage
+- Officina tuning in città (chiave inglese sulla mappa) o da un meccanico: per $20.000 sblocca il limitatore, +120 km/h di velocità massima (+150 km/h sull'Hypercar, che arriva a 320 km/h). Se lo fai da un giocatore meccanico, i soldi vanno a lui
+
 ## v0.5.0
 
 - Filiale migliorabile: nelle app Edificio e Staff scegli «Sede principale» o «Filiale» e migliori anche la filiale (livello, migliorie, secondo piano, allarme, guardia)

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { GameServer, TICK } from '../src/sim/server.js';
-import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, CAR_TUNE, CAR_MODELS, CAR_TRADE_IN } from '../src/config.js';
+import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, CAR_TUNE, CAR_MODELS, CAR_TRADE_IN, UNLOCK } from '../src/config.js';
 import { carStats, tuneCost, zeroTo50, brakeFrom60, kmh } from '../src/sim/carstats.js';
 import { VehicleController } from '../src/game/vehicle.js';
 
@@ -153,5 +153,43 @@ describe('car models and nitro', () => {
     expect(car.nitroOn).toBe(false);
     for (let i = 0; i < s.nitroRecharge * 60; i++) car.update(1 / 60, () => []);
     expect(car.nitroReady).toBe(true);
+  });
+});
+
+describe('limiter unlock and odometer', () => {
+  it('at the garage, $20,000 unlocks +120 km/h (+150 on the hypercar); far away it is refused', () => {
+    const { srv, p, act } = setup();
+    p.money = 100000;
+    act('buyCar', { model: 'city' });
+    const g = srv.city.garage;
+    p.x = g.x + 40; p.z = g.z;
+    act('unlockCar');
+    expect(p.car.unlocked).toBeFalsy();
+    p.x = g.x + 2; p.z = g.z;
+    const m = p.money;
+    act('unlockCar');
+    expect(p.car.unlocked).toBe(true);
+    expect(p.money).toBe(m - UNLOCK.cost);
+    expect(kmh(carStats({}, 'city', true).maxSpeed)).toBe(68 + 120);
+    expect(kmh(carStats({ speed: 5 }, 'hyper', true).maxSpeed)).toBe(170 + 150);
+    // a second unlock is not charged
+    act('unlockCar');
+    expect(p.money).toBe(m - UNLOCK.cost);
+  });
+
+  it('the odometer counts what the car covers', () => {
+    const { srv, p, act } = setup();
+    p.money = 10000;
+    act('buyCar', {});
+    const car = srv.carOf(p);
+    p.x = car.x + 1; p.z = car.z;
+    act('carIn', { id: car.id });
+    let x = car.x;
+    for (let i = 0; i < 30; i++) { x += 10; srv.receive('c0', { t: 'p', x, y: 0, z: car.z, ry: 0, a: 3, car: [x, car.z, 0, 15, 100] }); }
+    expect(p.car.km).toBeGreaterThan(0.29);
+    expect(srv.meState(p).carKm).toBeCloseTo(0.3, 1);
+    // a jump (teleport) is not driving
+    srv.receive('c0', { t: 'p', x: x + 500, y: 0, z: car.z, ry: 0, a: 3, car: [x + 500, car.z, 0, 0, 100] });
+    expect(p.car.km).toBeLessThan(0.31);
   });
 });
