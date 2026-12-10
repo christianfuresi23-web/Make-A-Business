@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { h, clear } from './dom.js';
 import { icon, starIcons } from './icons.js';
+import { appIcon } from './appicons.js';
 import { t, tPool } from '../i18n.js';
 import { formatMoney, formatClock } from '../util.js';
 import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2, CAR_TUNE, POLICE, CAR_MODELS, CAR_TRADE_IN, TAX, LUXURY } from '../config.js';
@@ -112,15 +113,15 @@ export class Phone {
     scr.append(h('div.bar', h('span', formatClock(c.clock)), h('span', st ? t('hud.day', { d: st.day }) : '')));
     if (!this.app) {
       scr.append(
-        h('div.head', h('h3', icon('phone'), ' ', t('phone.home')), h('div.grow'), h('button.btn.small.white', { on: { click: () => this.close() } }, icon('close'))),
-        h('div.apps', APPS.map((a) => h('button.app', { on: { click: () => this.go(a.id) } }, h('div.tile', { style: { background: a.color } }, icon(a.icon)), t(`app.${a.id}`)))),
+        h('div.head', h('h3', t('phone.home')), h('div.grow'), h('button.btn.small.white', { on: { click: () => this.close() } }, icon('close'))),
+        h('div.apps', APPS.map((a) => h('button.app', { on: { click: () => this.go(a.id) } }, appIcon(a.id, 58), t(`app.${a.id}`)))),
         h('div', { style: { padding: '0 18px', fontWeight: 800, fontSize: '13px', opacity: 0.7 } }, t('hud.phoneHint')),
       );
       return;
     }
     const app = APPS.find((a) => a.id === this.app);
     const body = h('div.body');
-    scr.append(h('div.head', h('button.btn.small.white', { on: { click: () => this.go(null) } }, icon('back')), h('h3', icon(app.icon), ' ', t(`app.${app.id}`)), h('div.grow'),
+    scr.append(h('div.head', h('button.btn.small.white', { on: { click: () => this.go(null) } }, icon('back')), h('h3', appIcon(app.id, 28), ' ', t(`app.${app.id}`)), h('div.grow'),
       h('button.btn.small.white', { on: { click: () => this.close() } }, icon('close'))), body);
     const fn = this[`app_${this.app}`];
     if (fn) fn.call(this, body);

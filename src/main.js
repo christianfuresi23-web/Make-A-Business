@@ -1,9 +1,5 @@
 // Entry point: settings, renderer, main menu (with the lobby garage in the background) and game sessions.
-import '@fontsource/lilita-one';
-import '@fontsource/nunito/600.css';
-import '@fontsource/nunito/700.css';
-import '@fontsource/nunito/800.css';
-import '@fontsource/nunito/900.css';
+import '@fontsource-variable/archivo/wdth.css';
 import './styles.css';
 import { loadSettings, loadProfile, saveProfile } from './storage.js';
 import { setLanguage, getLanguage, onLanguageChange, t } from './i18n.js';
@@ -161,7 +157,7 @@ class App {
 }
 
 async function boot() {
-  try { await document.fonts.load('40px "Lilita One"'); } catch { /* fonts are optional */ }
+  try { await document.fonts.load('900 semi-condensed 40px "Archivo Variable"'); } catch { /* fonts are optional */ }
   preloadIconImages([...MAP_ICONS, 'coin', 'van', 'bot', 'user', 'crown', 'trophy', 'hanger', 'vending']);
   await new Promise((r) => setTimeout(r, 60)); // let the icon images decode
   try {

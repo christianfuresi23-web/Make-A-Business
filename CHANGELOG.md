@@ -1,5 +1,11 @@
 # Novità
 
+## v0.4.1
+
+- Corretto lo schermo che diventava tutto bianco dopo qualche giorno di gioco: ogni anteprima 3D del telefono (Edificio, Garage) e dell'armadio creava un nuovo contesto grafico, e dopo un po' il computer buttava via quello del gioco. Ora tutte le anteprime usano un solo renderer condiviso
+- Nuove icone delle app del telefono, in stile smartphone vero
+- Nuovo font per tutte le scritte (Archivo)
+
 ## v0.4.0
 
 - Concessionario nell'app Garage: 6 auto (Utilitaria, Coupé, Muscle car, Sportiva, Gran Turismo, Hypercar), più care quanto più sono veloci; la vecchia vale il 50% in permuta e le modifiche passano sulla nuova. L'Hypercar con la velocità al massimo arriva a 170 km/h

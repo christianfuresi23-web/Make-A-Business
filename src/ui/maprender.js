@@ -77,7 +77,7 @@ export class MapRenderer {
         if (m.ring) { ctx.strokeStyle = m.ring; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, (m.r || 5) + 4, 0, Math.PI * 2); ctx.stroke(); }
       }
       if (m.label) {
-        ctx.font = 'bold 12px Nunito, sans-serif';
+        ctx.font = '700 12px "Archivo Variable", sans-serif';
         ctx.textAlign = 'center';
         ctx.lineWidth = 3; ctx.strokeStyle = '#1b1530'; ctx.fillStyle = '#fff';
         ctx.strokeText(m.label, 0, -(m.r || 11) - 6);

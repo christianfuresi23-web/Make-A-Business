@@ -48,7 +48,7 @@ export function glow(color, intensity = 1.6) {
 }
 
 /** Text drawn on a canvas, used for shop signs and name tags. */
-export function textTexture(lines, { w = 512, h = 128, bg = '#ffd23f', fg = '#1b1530', font = 'Lilita One, Arial Black, sans-serif', border = '#1b1530', radius = 26, size = null } = {}) {
+export function textTexture(lines, { w = 512, h = 128, bg = '#ffd23f', fg = '#1b1530', font = '"Archivo Variable", "Arial Black", sans-serif', border = '#1b1530', radius = 26, size = null } = {}) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
@@ -65,8 +65,8 @@ export function textTexture(lines, { w = 512, h = 128, bg = '#ffd23f', fg = '#1b
   const fs = size || Math.floor((h * 0.62) / arr.length);
   arr.forEach((line, i) => {
     let s = fs;
-    g.font = `${s}px ${font}`;
-    while (g.measureText(line).width > w - 40 && s > 10) { s -= 2; g.font = `${s}px ${font}`; }
+    g.font = `900 semi-condensed ${s}px ${font}`;
+    while (g.measureText(line).width > w - 40 && s > 10) { s -= 2; g.font = `900 semi-condensed ${s}px ${font}`; }
     g.fillText(line, w / 2, (h / (arr.length + 1)) * (i + 1) + (arr.length === 1 ? 2 : 0));
   });
   const tex = new THREE.CanvasTexture(c);
@@ -128,8 +128,8 @@ export function signTexture(lines, { bg = '#a47148', fg = null, iconName = null,
     const [l1, l2] = lines;
     // main line: big letters with an outline and a drop shadow
     let fs = 118;
-    g.font = `${fs}px "Lilita One", "Arial Black", sans-serif`;
-    while (g.measureText(l1).width > maxW && fs > 40) { fs -= 4; g.font = `${fs}px "Lilita One", "Arial Black", sans-serif`; }
+    g.font = `900 semi-condensed ${fs}px "Archivo Variable", "Arial Black", sans-serif`;
+    while (g.measureText(l1).width > maxW && fs > 40) { fs -= 4; g.font = `900 semi-condensed ${fs}px "Archivo Variable", "Arial Black", sans-serif`; }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const y1 = l2 ? H * 0.42 : H / 2 + 4;
     g.lineJoin = 'round';
@@ -138,8 +138,8 @@ export function signTexture(lines, { bg = '#a47148', fg = null, iconName = null,
     g.fillStyle = text; g.fillText(l1, cx, y1);
     if (l2) {
       let f2 = 62;
-      g.font = `900 ${f2}px Nunito, "Segoe UI", sans-serif`;
-      while (g.measureText(l2).width > maxW && f2 > 22) { f2 -= 2; g.font = `900 ${f2}px Nunito, "Segoe UI", sans-serif`; }
+      g.font = `700 ${f2}px "Archivo Variable", "Segoe UI", sans-serif`;
+      while (g.measureText(l2).width > maxW && f2 > 22) { f2 -= 2; g.font = `700 ${f2}px "Archivo Variable", "Segoe UI", sans-serif`; }
       g.globalAlpha = 0.92;
       g.fillStyle = text; g.fillText(l2, cx, H * 0.77);
       g.globalAlpha = 1;

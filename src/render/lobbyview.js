@@ -13,7 +13,7 @@ import { iconImage } from '../ui/icons.js';
 import { t } from '../i18n.js';
 
 const W = LOBBY.w / 2, D = LOBBY.d / 2, H = LOBBY.h;
-const FONT = '"Lilita One", "Arial Black", sans-serif';
+const FONT = '"Archivo Variable", "Arial Black", sans-serif';
 
 // ------------------------------------------------------------------ procedural textures
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
@@ -130,9 +130,9 @@ function logoTexture() {
   g.fillStyle = '#1b1530'; g.beginPath(); g.arc(0, 0, 440, 0, Math.PI * 2); g.fill();
   g.strokeStyle = 'rgba(255,210,63,0.9)'; g.lineWidth = 10; g.beginPath(); g.arc(0, 0, 400, 0, Math.PI * 2); g.stroke();
   g.fillStyle = '#ffd23f'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `210px ${FONT}`; g.fillText('M.A.B.', 0, -40);
-  g.font = `76px ${FONT}`; g.fillStyle = '#ff5d8f'; g.fillText('MAKE A BUSINESS', 0, 140);
-  g.font = '900 46px Nunito, sans-serif'; g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillText('HEADQUARTERS', 0, 230);
+  g.font = `900 semi-condensed 210px ${FONT}`; g.fillText('M.A.B.', 0, -40);
+  g.font = `900 semi-condensed 76px ${FONT}`; g.fillStyle = '#ff5d8f'; g.fillText('MAKE A BUSINESS', 0, 140);
+  g.font = '700 46px "Archivo Variable", sans-serif'; g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillText('HEADQUARTERS', 0, 230);
   return tex(c);
 }
 
@@ -158,10 +158,10 @@ function posterTexture(title, sub, bg, fg, accent) {
   g.fillStyle = accent;
   for (let i = 0; i < 9; i++) { g.save(); g.translate(256, 300); g.rotate((i / 9) * Math.PI * 2); g.fillRect(-14, 0, 28, 400); g.restore(); }
   g.fillStyle = fg; g.beginPath(); g.arc(256, 300, 120, 0, Math.PI * 2); g.fill();
-  g.fillStyle = bg; g.font = `120px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', 256, 308);
-  g.fillStyle = fg; g.font = `74px ${FONT}`;
+  g.fillStyle = bg; g.font = `900 semi-condensed 120px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', 256, 308);
+  g.fillStyle = fg; g.font = `900 semi-condensed 74px ${FONT}`;
   g.fillText(title, 256, 540);
-  g.font = '900 34px Nunito, sans-serif'; g.fillText(sub, 256, 615);
+  g.font = '700 34px "Archivo Variable", sans-serif'; g.fillText(sub, 256, 615);
   return tex(c);
 }
 
@@ -176,7 +176,7 @@ function batSignTexture() {
   const [c, g] = canvas(512, 128);
   g.fillStyle = '#16121f'; roundRect(g, 4, 4, 504, 120, 26); g.fill();
   g.strokeStyle = '#ff4fd8'; g.lineWidth = 6; roundRect(g, 12, 12, 488, 104, 22); g.stroke();
-  g.fillStyle = '#ffffff'; g.font = `${t('lobby.bats').length > 12 ? 46 : 58}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t('lobby.bats'), 256, 68);
+  g.fillStyle = '#ffffff'; g.font = `900 semi-condensed ${t('lobby.bats').length > 12 ? 46 : 58}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t('lobby.bats'), 256, 68);
   return tex(c);
 }
 
@@ -195,7 +195,7 @@ function neonTexture(lines, colors) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   lines.forEach((ln, i) => {
     const y = lines.length === 1 ? 192 : 120 + i * 160;
-    g.font = `${i === 0 ? 150 : 96}px ${FONT}`;
+    g.font = `900 semi-condensed ${i === 0 ? 150 : 96}px ${FONT}`;
     g.shadowColor = colors[i]; g.shadowBlur = 34;
     g.strokeStyle = colors[i]; g.lineWidth = 10; g.strokeText(ln, 512, y);
     g.shadowBlur = 12; g.fillStyle = colors[i]; g.fillText(ln, 512, y);
@@ -214,7 +214,7 @@ function signTexture(text, iconName, color) {
     const img = iconImage(iconName, 192);
     if (img.complete && img.naturalWidth) g.drawImage(img, 40, 36, 120, 120);
     else img.addEventListener('load', () => { draw(); out.needsUpdate = true; }, { once: true });
-    g.fillStyle = color; g.font = `${text.length > 14 ? 58 : 70}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = color; g.font = `900 semi-condensed ${text.length > 14 ? 58 : 70}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
     g.fillText(text, 186, 100);
   };
   const out = tex(c);
@@ -409,20 +409,20 @@ export class LobbyView {
     g.fillStyle = 'rgba(255,255,255,0.025)';
     for (let y = 0; y < Hd; y += 6) g.fillRect(0, y, Wd, 2);
     g.textBaseline = 'top'; g.textAlign = 'left';
-    g.fillStyle = '#ffd23f'; g.font = `74px ${FONT}`; g.fillText('MAKE A BUSINESS', 48, 34);
-    g.fillStyle = '#ffffff'; g.font = `40px ${FONT}`; g.fillText(t('hud.day', { d: info.day || 1 }), 50, 122);
+    g.fillStyle = '#ffd23f'; g.font = `900 semi-condensed 74px ${FONT}`; g.fillText('MAKE A BUSINESS', 48, 34);
+    g.fillStyle = '#ffffff'; g.font = `900 semi-condensed 40px ${FONT}`; g.fillText(t('hud.day', { d: info.day || 1 }), 50, 122);
     // room code
     g.fillStyle = 'rgba(123,77,255,0.22)'; roundRect(g, 790, 30, 450, 170, 26); g.fill();
     g.strokeStyle = 'rgba(160,130,255,0.6)'; g.lineWidth = 4; roundRect(g, 790, 30, 450, 170, 26); g.stroke();
     g.textAlign = 'center';
-    g.fillStyle = '#c9b8ff'; g.font = `34px ${FONT}`; g.fillText(t('lobby.code'), 1015, 44);
+    g.fillStyle = '#c9b8ff'; g.font = `900 semi-condensed 34px ${FONT}`; g.fillText(t('lobby.code'), 1015, 44);
     g.fillStyle = info.online ? '#39ff6a' : '#8d99ae';
-    g.font = `${info.code ? 86 : 54}px ${FONT}`;
+    g.font = `900 semi-condensed ${info.code ? 86 : 54}px ${FONT}`;
     g.fillText(info.code || t('lobby.offline'), 1015, info.code ? 92 : 108);
     // players: green when in the van
     g.textAlign = 'left';
     const list = info.players || [];
-    g.font = `34px ${FONT}`;
+    g.font = `900 semi-condensed 34px ${FONT}`;
     list.slice(0, 10).forEach((p, i) => {
       const col = i < 5 ? 0 : 1, row = i % 5;
       const x = 48 + col * 600, y = 232 + row * 68;
@@ -440,7 +440,7 @@ export class LobbyView {
     });
     if (info.countdown != null) {
       g.fillStyle = '#ef476f'; roundRect(g, 790, 210, 450, 60, 18); g.fill();
-      g.fillStyle = '#ffffff'; g.font = `38px ${FONT}`; g.textAlign = 'center';
+      g.fillStyle = '#ffffff'; g.font = `900 semi-condensed 38px ${FONT}`; g.textAlign = 'center';
       g.fillText(t('lobby.countdown', { s: info.countdown }), 1015, 220);
     }
     this.boardTex.needsUpdate = true;
@@ -638,7 +638,7 @@ export class LobbyView {
     p.box(4.9, 2.3, -11.95, 1.2, 0.4, 1.0, '#7209b7');
     const [ac, ag] = canvas(256, 200);
     ag.fillStyle = '#05010f'; ag.fillRect(0, 0, 256, 200);
-    ag.fillStyle = '#39ff6a'; ag.font = `48px ${FONT}`; ag.textAlign = 'center'; ag.fillText('PLAY', 128, 80);
+    ag.fillStyle = '#39ff6a'; ag.font = `900 semi-condensed 48px ${FONT}`; ag.textAlign = 'center'; ag.fillText('PLAY', 128, 80);
     ag.fillStyle = '#ff4fd8'; ag.fillRect(40, 120, 30, 30); ag.fillStyle = '#4cc9f0'; ag.fillRect(110, 140, 30, 30); ag.fillStyle = '#ffd23f'; ag.fillRect(180, 110, 30, 30);
     const scr = new THREE.MeshBasicMaterial({ map: tex(ac), toneMapped: false });
     scr.color.setScalar(1.3);

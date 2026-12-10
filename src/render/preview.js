@@ -1,15 +1,26 @@
-// Small turntable renderer used by the phone's Building app (upgrade preview) and by the wardrobe.
+// Small turntable renderer used by the phone's Building and Garage apps and by the wardrobe.
+// Every preview draws with ONE shared WebGL renderer and copies the picture into its own 2D canvas:
+// creating a renderer per preview made the browser run out of WebGL contexts and drop the game's
+// own context (the whole screen went white after a few days of play).
 import * as THREE from 'three';
 import { toon } from './materials.js';
+
+let shared = null;
+function sharedRenderer() {
+  if (shared) return shared;
+  shared = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, alpha: false, preserveDrawingBuffer: true });
+  shared.outputColorSpace = THREE.SRGBColorSpace;
+  shared.shadowMap.enabled = true;
+  shared.shadowMap.type = THREE.PCFShadowMap;
+  return shared;
+}
 
 export class PreviewStage {
   constructor(canvas, { distance = 30, height = 14, target = new THREE.Vector3(0, 2.5, 0), fov = 38, ground = '#a7c957', bg = '#bfe3ff' } = {}) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.ctx = canvas.getContext('2d');
+    this.renderer = sharedRenderer();
+    this.pr = Math.min(window.devicePixelRatio || 1, 2);
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(bg);
     this.camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 500);
@@ -21,6 +32,7 @@ export class PreviewStage {
     const c = sun.shadow.camera; c.left = -20; c.right = 20; c.top = 20; c.bottom = -20; c.far = 80;
     sun.shadow.normalBias = 0.04;
     this.scene.add(sun);
+    this.sun = sun;
     if (ground) {
       const g = new THREE.Mesh(new THREE.CircleGeometry(40, 40), toon(ground));
       g.rotation.x = -Math.PI / 2;
@@ -65,21 +77,27 @@ export class PreviewStage {
 
   frame(dt) {
     const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 200;
-    if (this.canvas.width !== Math.floor(w * this.renderer.getPixelRatio()) || this.canvas.height !== Math.floor(h * this.renderer.getPixelRatio())) {
-      this.renderer.setSize(w, h, false);
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
-    }
+    const pw = Math.max(1, Math.floor(w * this.pr)), ph = Math.max(1, Math.floor(h * this.pr));
+    if (this.canvas.width !== pw || this.canvas.height !== ph) { this.canvas.width = pw; this.canvas.height = ph; }
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
     if (this.autoRotate) this.angle += dt * 0.35;
     this.camera.position.set(this.target.x + Math.sin(this.angle) * this.distance, this.target.y + this.height, this.target.z + Math.cos(this.angle) * this.distance);
     this.camera.lookAt(this.target);
     this.onFrame?.(dt);
-    this.renderer.render(this.scene, this.camera);
+    if (!this.canvas.isConnected) return;
+    const r = this.renderer, out = r.domElement;
+    if (out.width !== pw || out.height !== ph) r.setSize(pw, ph, false);
+    r.render(this.scene, this.camera);
+    this.ctx.drawImage(out, 0, 0, pw, ph);
   }
 
   dispose() {
     this.stop();
     this.setObject(null);
-    this.renderer.dispose();
+    // the shared renderer stays; free what belonged to this preview
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    this.scene.traverse((o) => { if (o.isMesh && o.geometry?.type === 'CircleGeometry') { o.geometry.dispose(); } });
   }
 }

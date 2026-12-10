@@ -1,7 +1,7 @@
 {
   "name": "make-a-business",
   "productName": "Make A Business",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Make A Business - multiplayer business tycoon game (up to 10 players).",
   "license": "MIT",
   "author": "Make A Business contributors",
@@ -17,8 +17,6 @@
     "peer-server": "peerjs --host 0.0.0.0 --port 9000 --path /mab"
   },
   "devDependencies": {
-    "@fontsource/lilita-one": "^5.3.1",
-    "@fontsource/nunito": "^5.3.1",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "peer": "^1.0.2",
@@ -55,5 +53,8 @@
     },
     "asar": true,
     "compression": "normal"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1"
   }
 }
