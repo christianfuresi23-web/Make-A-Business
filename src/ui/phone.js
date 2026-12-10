@@ -4,8 +4,9 @@ import { h, clear } from './dom.js';
 import { icon, starIcons } from './icons.js';
 import { t, tPool } from '../i18n.js';
 import { formatMoney, formatClock } from '../util.js';
-import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2 } from '../config.js';
+import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2, CAR_TUNE, POLICE } from '../config.js';
 import { makeCar } from '../render/props.js';
+import { TUNE_STATS, carStats, tuneCost, kmh, zeroTo50, brakeFrom60, normTune } from '../sim/carstats.js';
 import * as E from '../sim/economy.js';
 import { PreviewStage } from '../render/preview.js';
 import { buildBusiness } from '../render/buildings.js';
@@ -94,7 +95,7 @@ export class Phone {
       jobs: [me.contract, me.offers, me.channel?.kind],
       bag: [c.app.profile.items, me.buffs, me.shoesDay, me.maskDay, me.lawyerShield, c.phase],
       city: [(st.biz || []).map((x) => [x.id, x.level, x.pausedUntil, x.ownerOnline, x.price, x.ownerName])],
-      garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type],
+      garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type, me.carTune],
       orders: [me.orders, me.rides, me.breakdown, me.deals, me.order, b.type],
       realestate: [me.branch, me.money, (st.biz || []).map((x) => x.plot), this.rePlot, b.type],
     }[this.app];
@@ -231,7 +232,7 @@ export class Phone {
     body.append(h('div.preview-box', canvas, h('div.lbl', car?.kind === 'taxi' ? t('garage.yourTaxi') : owned ? t('garage.yourCar') : t('garage.buyTitle'))));
     this.disposePreview();
     const stage = new PreviewStage(canvas, { distance: 7.5, height: 2.8, target: new THREE.Vector3(0, 0.6, 0) });
-    const mesh = makeCar(color, { iridescent: false, taxi: car?.kind === 'taxi' });
+    const mesh = makeCar(color, { iridescent: false, taxi: car?.kind === 'taxi', tune: me.carTune });
     stage.setObject(mesh);
     stage.start((dt) => { mesh.rotation.y += dt * 0.5; });
     this.preview = { stage };
@@ -249,6 +250,33 @@ export class Phone {
       if (hp < 100) {
         body.append(h('button.btn.green', { disabled: (me.money || 0) < CAR.repairCost, on: { click: () => c.action('repairCar') } }, t('garage.tow', { c: formatMoney(CAR.repairCost) })), small(t('garage.mechanicHint')));
       } else body.append(h('div.card', small(car?.kind === 'taxi' ? t('garage.taxi') : t('garage.parked'))));
+      // tuning: 5 levels of speed, acceleration, brakes and drift
+      if (!me.carOwned) body.append(h('div.card', small(t('garage.needCar'))));
+      else {
+        const tune = normTune(me.carTune), now = carStats(tune);
+        const val = (k, s) => (k === 'speed' ? t('tune.speed.v', { v: kmh(s.maxSpeed) }) : k === 'accel' ? t('tune.accel.v', { v: zeroTo50(s).toFixed(1) })
+          : k === 'brake' ? t('tune.brake.v', { v: brakeFrom60(s).toFixed(1) }) : t('tune.drift.v', { v: Math.round((s.driftSteer / 1.5) * 100) }));
+        const short = (k, s) => (k === 'speed' ? `${kmh(s.maxSpeed)} km/h` : k === 'accel' ? `${zeroTo50(s).toFixed(1)} s` : k === 'brake' ? `${brakeFrom60(s).toFixed(1)} m` : `${Math.round((s.driftSteer / 1.5) * 100)}%`);
+        const card = h('div.card', h('div', { style: { fontWeight: 900 } }, t('garage.stats')), small(t('garage.tuneHint')),
+          small(t('garage.police', { v: kmh(POLICE.carSpeed + 5) })));
+        for (const k of TUNE_STATS) {
+          const lvl = tune[k], cost = tuneCost(lvl);
+          const next = cost != null ? carStats({ ...tune, [k]: lvl + 1 }) : null;
+          const dots = h('span.tune-dots', ...Array.from({ length: CAR_TUNE.max }, (_, i) => h(`i${i < lvl ? '.on' : ''}`)));
+          card.append(h('div.tune-row',
+            h('div.bigico', icon(`tune_${k}`)),
+            h('div.grow', h('div', { style: { fontWeight: 900 } }, t(`tune.${k}`), ' ', dots), small(val(k, now)), next ? small(`> ${short(k, next)}`) : null),
+            cost != null
+              ? h('button.btn.small.green', { disabled: (me.money || 0) < cost, on: { click: () => { c.action('tuneCar', { stat: k }); setTimeout(() => this.refresh(), 300); } } }, t('tune.up', { c: formatMoney(cost) }))
+              : h('span', { style: { fontWeight: 900 } }, icon('check'), ' ', t('tune.max'))));
+        }
+        body.append(card);
+        // repaint
+        const pick = this.carColor && this.carColor !== me.carColor ? this.carColor : null;
+        body.append(h('div', { style: { fontWeight: 900 } }, t('garage.color')));
+        body.append(h('div.swatches', CAR.colors.map((col) => h(`button.swatch${col === (pick || me.carColor) ? '.on' : ''}`, { style: { background: col }, on: { click: () => { this.carColor = col; this.render(); } } }))));
+        if (pick) body.append(h('button.btn', { disabled: (me.money || 0) < CAR_TUNE.paint, on: { click: () => { c.action('paintCar', { color: pick }); this.carColor = null; setTimeout(() => this.refresh(), 300); } } }, t('garage.paint', { c: formatMoney(CAR_TUNE.paint) })));
+      }
     }
     body.append(h('div.card', small(t('garage.controls'))));
   }

@@ -1,0 +1,106 @@
+import { describe, it, expect } from 'vitest';
+import { GameServer, TICK } from '../src/sim/server.js';
+import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, CAR_TUNE } from '../src/config.js';
+import { carStats, tuneCost, zeroTo50, brakeFrom60, kmh } from '../src/sim/carstats.js';
+import { VehicleController } from '../src/game/vehicle.js';
+
+function setup() {
+  const srv = new GameServer({ seed: 3, dayLength: 400 });
+  srv.connect('c0', () => {}, { host: true });
+  srv.receive('c0', { t: 'hello', v: NET_VERSION, profile: { id: 'prof-0', name: 'P0' } });
+  const p = [...srv.players.values()][0];
+  const act = (k, data = {}) => srv.receive('c0', { t: 'a', k, ...data });
+  srv.receive('c0', { t: 'a', k: 'van', in: true });
+  for (let i = 0; i < Math.round((VAN_COUNTDOWN + RIDE_SECONDS + 0.3) / TICK); i++) srv.tick(TICK);
+  return { srv, p, act };
+}
+
+/** Drives a car for `sec` seconds with the given keys held. */
+function drive(stats, keys, sec, v0 = 0) {
+  const input = { isDown: (k) => keys.includes(k) };
+  const car = new VehicleController(input, null);
+  car.enter({ id: 'x', x: 0, z: 0, ry: 0, hp: 100 });
+  car.stats = stats;
+  car.v = v0;
+  let maxLat = 0;
+  for (let i = 0; i < Math.round(sec * 60); i++) { car.update(1 / 60, () => []); maxLat = Math.max(maxLat, Math.abs(car.lat)); }
+  return { car, maxLat };
+}
+
+describe('car tuning', () => {
+  it('every stat has 5 levels bought with money, and the car keeps them', () => {
+    const { srv, p, act } = setup();
+    p.money = 100000;
+    act('tuneCar', { stat: 'speed' });
+    expect(p.money).toBe(100000); // no car yet
+    act('buyCar', { color: CAR.colors[1] });
+    const after = p.money;
+    act('tuneCar', { stat: 'speed' });
+    expect(p.car.tune.speed).toBe(1);
+    expect(p.money).toBe(after - CAR_TUNE.cost[0]);
+    for (let i = 0; i < 8; i++) act('tuneCar', { stat: 'speed' });
+    expect(p.car.tune.speed).toBe(CAR_TUNE.max);
+    expect(p.money).toBe(after - CAR_TUNE.cost.reduce((s, c) => s + c, 0));
+    act('tuneCar', { stat: 'drift' });
+    act('tuneCar', { stat: 'nitro' }); // not a stat
+    expect(p.car.tune).toEqual({ speed: 5, accel: 0, brake: 0, drift: 1 });
+    expect(srv.meState(p).carTune.speed).toBe(5);
+    expect(srv.publicState().cars[0].tune.speed).toBe(5);
+    // saved and loaded with the player
+    const back = new GameServer({ save: srv.serialize() });
+    expect([...back.players.values()][0].car.tune.speed).toBe(5);
+  });
+
+  it('a new paint job costs money and changes the parked car', () => {
+    const { srv, p, act } = setup();
+    p.money = 10000;
+    act('buyCar', { color: CAR.colors[0] });
+    const m = p.money;
+    act('paintCar', { color: CAR.colors[4] });
+    expect(p.car.color).toBe(CAR.colors[4]);
+    expect(srv.carOf(p).color).toBe(CAR.colors[4]);
+    expect(p.money).toBe(m - CAR_TUNE.paint);
+    act('paintCar', { color: '#123456' }); // not a paint we sell
+    expect(p.car.color).toBe(CAR.colors[4]);
+  });
+
+  it('better parts make better numbers', () => {
+    const base = carStats({}), full = carStats({ speed: 5, accel: 5, brake: 5, drift: 5 });
+    expect(full.maxSpeed).toBeGreaterThan(base.maxSpeed * 1.35);
+    expect(zeroTo50(full)).toBeLessThan(zeroTo50(base));
+    expect(brakeFrom60(full)).toBeLessThan(brakeFrom60(base));
+    expect(full.driftSteer).toBeGreaterThan(base.driftSteer);
+    expect(tuneCost(0)).toBe(CAR_TUNE.cost[0]);
+    expect(tuneCost(CAR_TUNE.max)).toBe(null);
+    expect(kmh(CAR.maxSpeed)).toBe(68);
+  });
+});
+
+describe('car physics', () => {
+  it('top speed and acceleration follow the tuning', () => {
+    const stock = drive(carStats({}), ['KeyW'], 12).car;
+    const fast = drive(carStats({ speed: 5 }), ['KeyW'], 12).car;
+    expect(stock.v).toBeGreaterThan(CAR.maxSpeed * 0.9);
+    expect(stock.v).toBeLessThanOrEqual(CAR.maxSpeed + 0.01);
+    expect(fast.v).toBeGreaterThan(stock.v * 1.3);
+    const slow = drive(carStats({}), ['KeyW'], 1.5).car.v, quick = drive(carStats({ accel: 5 }), ['KeyW'], 1.5).car.v;
+    expect(quick).toBeGreaterThan(slow * 1.3);
+  });
+
+  it('turning normally keeps the car in line; with the handbrake it slides sideways', () => {
+    const grip = drive(carStats({}), ['KeyA'], 1.2, 15).maxLat;
+    const slide = drive(carStats({}), ['KeyA', 'Space'], 1.2, 15).maxLat;
+    expect(grip).toBeLessThan(2);
+    expect(slide).toBeGreaterThan(grip * 2.5);
+    // a better drift level turns the car further in the same slide
+    const turnStock = drive(carStats({}), ['KeyA', 'Space'], 1.2, 15).car.ry;
+    const turnTuned = drive(carStats({ drift: 5 }), ['KeyA', 'Space'], 1.2, 15).car.ry;
+    expect(turnTuned).toBeGreaterThan(turnStock * 1.4);
+  });
+
+  it('better brakes stop the car sooner', () => {
+    const stock = drive(carStats({}), ['KeyS'], 0.4, 16).car.v;
+    const tuned = drive(carStats({ brake: 5 }), ['KeyS'], 0.4, 16).car.v;
+    expect(tuned).toBeLessThan(stock);
+  });
+});

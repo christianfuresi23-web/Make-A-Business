@@ -1,7 +1,7 @@
 // Game data and balance. Every number that shapes the economy lives here so it can be tuned in one place.
 
-export const GAME_VERSION = '0.3.0';
-export const NET_VERSION = 3;
+export const GAME_VERSION = '0.3.1';
+export const NET_VERSION = 4;
 export const MAX_PLAYERS = 10;
 export const MAX_SLOTS = 3;
 export const DEFAULT_BOTS = 3;
@@ -185,6 +185,8 @@ export const CAR = {
   colors: ['#ff6a00', '#7b2ff7', '#00b4a6', '#e63946', '#ffd000', '#2f6bff', '#ff3d9a', '#1b1b22', '#f1f1f1'],
   parkLocal: [9.1, 4.6], // plot-local parking spot beside the shop
 };
+// Car tuning: speed, acceleration, brakes and drift, 5 levels each (cost = price of the next level); repaint.
+export const CAR_TUNE = { max: 5, cost: [400, 800, 1500, 2500, 4000], paint: 300 };
 // Stun (bats in the lobby, police tasers) and grabbing a stunned person.
 export const STUN = { seconds: 2, batRange: 2.1, batCooldown: 0.8, grabRange: 2.3, grabMax: 5, taserRange: 9, taserCooldown: 3.5 };
 

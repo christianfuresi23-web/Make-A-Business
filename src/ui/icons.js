@@ -299,6 +299,14 @@ const RAW = {
   branch: `<path d="M2.6 21V10.4L7.8 7l5.2 3.4V21z" fill="${O}"/><path d="M11.4 21V6.2l5-3.2 5 3.2V21z" fill="${B}"/>
     <rect x="5.8" y="14.6" width="3.6" height="6.4" fill="${W}" stroke-width="1.2"/><rect x="14.6" y="9" width="3.6" height="3.2" fill="${LB}" stroke-width="1.1"/><rect x="14.6" y="14.6" width="3.6" height="3.2" fill="${LB}" stroke-width="1.1"/>`,
   taser: `<path d="M13.6 2.6 5.4 13.4h5.4l-1.6 8 8.4-11h-5.4z" fill="${LB}"/>`,
+  tune_speed: `<path d="M3 16a9 9 0 0 1 18 0z" fill="${W}"/><path d="M12 16l5-5.4" stroke="${R}" stroke-width="2.2"/><circle cx="12" cy="16" r="1.6" fill="${INK}" stroke="none"/>
+    <path d="M5.6 12.4l1.2.8M12 7.2v1.4M18.4 12.4l-1.2.8" stroke-width="1.4"/>`,
+  tune_accel: `<path d="M9 5.4 16.6 12 9 18.6z" fill="${G}"/><path d="M2.6 8.4h4M1.8 12h5M2.6 15.6h4" stroke="${O}" stroke-width="1.8"/><path d="M17.6 5.4v13.2" stroke-width="2"/>`,
+  tune_brake: `<circle cx="12" cy="12" r="8.6" fill="${GR}"/><circle cx="12" cy="12" r="3" fill="${W}"/>
+    <circle cx="12" cy="6.4" r=".9" fill="${INK}" stroke="none"/><circle cx="17.6" cy="12" r=".9" fill="${INK}" stroke="none"/><circle cx="12" cy="17.6" r=".9" fill="${INK}" stroke="none"/><circle cx="6.4" cy="12" r=".9" fill="${INK}" stroke="none"/>
+    <path d="M15.4 3.8a9 9 0 0 1 4.8 4.8" stroke="${R}" stroke-width="3"/>`,
+  tune_drift: `<path d="M4 19.4c3.6 0 5-2.4 6.6-6.2S14.8 5 19.6 5" stroke-width="2.2"/><path d="M16.6 2.8 19.8 5l-2.4 3" stroke-width="2"/>
+    <circle cx="4.4" cy="15.6" r="1.6" fill="${GR}" stroke-width="1.1"/><circle cx="7.4" cy="20" r="1.3" fill="${GR}" stroke-width="1.1"/>`,
   passenger: `<circle cx="12" cy="6.4" r="3.4" fill="${SK}"/><path d="M5 20.6c0-4 3-6.8 7-6.8s7 2.8 7 6.8z" fill="${Y}"/><path d="M9.2 13.8 12 17l2.8-3.2" stroke-width="1.3"/>`,
 };
 

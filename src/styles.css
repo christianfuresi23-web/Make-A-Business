@@ -363,3 +363,8 @@ body > .loading { z-index: 50; }
 .card.contract { background: #fffdf4; border-style: dashed; font-family: Georgia, 'Times New Roman', serif; }
 .chip.job { background: #e3f6ff; }
 .jail-banner.hidden { display: none; }
+.tune-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 2px dashed #e6dccb; }
+.tune-row .btn { white-space: nowrap; }
+.tune-dots { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 4px; }
+.tune-dots i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; }
+.tune-dots i.on { background: #2ec27e; }

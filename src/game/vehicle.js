@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CAR } from '../config.js';
 import { clamp, damp } from '../util.js';
+import { carStats } from '../sim/carstats.js';
 
 const CIRCLES = [-1.45, 0, 1.45]; // collision circles along the car (rear, middle, front)
 const R = 0.98;
@@ -13,6 +14,8 @@ export class VehicleController {
     this.active = false;
     this.id = null;
     this.x = 0; this.z = 0; this.ry = 0; this.v = 0; this.hp = 100;
+    this.lat = 0; // sideways speed (drifting)
+    this.stats = carStats();
     this.steerVis = 0;
     this.camYaw = 0;
     this.camPos = new THREE.Vector3();
@@ -22,12 +25,12 @@ export class VehicleController {
   enter(car) {
     this.active = true;
     this.id = car.id;
-    this.x = car.x; this.z = car.z; this.ry = car.ry; this.v = 0; this.hp = car.hp ?? 100;
+    this.x = car.x; this.z = car.z; this.ry = car.ry; this.v = 0; this.lat = 0; this.hp = car.hp ?? 100;
     this.camYaw = 0;
     this.snap = true;
   }
 
-  exit() { this.active = false; this.id = null; this.v = 0; }
+  exit() { this.active = false; this.id = null; this.v = 0; this.lat = 0; }
 
   /** colliders(x, z, r) -> boxes; frozen: no input (dialogs, stun). */
   update(dt, colliders, frozen = false) {
@@ -38,28 +41,41 @@ export class VehicleController {
     const right = !frozen && (inp.isDown('KeyD') || inp.isDown('ArrowRight'));
     const hand = !frozen && inp.isDown('Space');
     const broken = this.hp <= 0;
-    const top = CAR.maxSpeed * (this.boost || 1) * (this.hp < 30 ? 0.6 : 1) * (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight') ? 1.12 : 1);
+    const S = this.stats;
+    const top = S.maxSpeed * (this.boost || 1) * (this.hp < 30 ? 0.6 : 1) * (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight') ? 1.12 : 1);
     let a = 0;
-    if (!broken && fw) a = this.v < -0.3 ? CAR.brake : CAR.accel * (1 - Math.max(0, this.v) / top);
-    else if (!broken && bw) a = this.v > 0.3 ? -CAR.brake : -CAR.accel * 0.6 * (1 - Math.max(0, -this.v) / CAR.reverse);
+    if (!broken && fw) a = this.v < -0.3 ? S.brake : S.accel * (1 - Math.max(0, this.v) / top);
+    else if (!broken && bw) a = this.v > 0.3 ? -S.brake : -S.accel * 0.6 * (1 - Math.max(0, -this.v) / CAR.reverse);
     this.v += a * dt;
     if (!fw && !bw) this.v = damp(this.v, 0, 0.9, dt);
-    if (hand) this.v = damp(this.v, 0, 3.2, dt);
+    if (hand) this.v = damp(this.v, 0, S.driftLoss, dt);
     this.v -= this.v * 0.04 * dt;
     this.v = clamp(this.v, -CAR.reverse, top);
     // steering: needs some speed, softer at high speed, sharper with the handbrake
     const steerIn = (left ? 1 : 0) - (right ? 1 : 0);
     this.steerVis = damp(this.steerVis, steerIn, 10, dt);
-    const sp = Math.abs(this.v);
-    const grip = Math.min(1, sp / 5) * (1 - 0.4 * Math.min(1, sp / CAR.maxSpeed)) * (hand ? 1.5 : 1);
-    this.ry += this.steerVis * CAR.steer * grip * Math.sign(this.v) * dt;
+    let sp = Math.abs(this.v);
+    const turn = Math.min(1, sp / 5) * (1 - 0.4 * Math.min(1, sp / S.maxSpeed)) * (hand ? S.driftSteer : 1);
+    const oldRy = this.ry;
+    this.ry += this.steerVis * S.steer * turn * Math.sign(this.v) * dt;
+    // the body turns but the car keeps going the old way for a moment: grip brings it back in line
+    // (quickly when driving normally, slowly with the handbrake: that's the drift)
+    const vx = Math.sin(oldRy) * this.v + Math.cos(oldRy) * this.lat, vz = Math.cos(oldRy) * this.v - Math.sin(oldRy) * this.lat;
+    const fx = Math.sin(this.ry), fz = Math.cos(this.ry), rx = Math.cos(this.ry), rz = -Math.sin(this.ry);
+    const fwd = vx * fx + vz * fz, side = vx * rx + vz * rz;
+    const keep = Math.exp(-(hand ? S.driftGrip : S.grip) * dt);
+    this.lat = side * keep;
+    // what the tyres take from the slide goes back into forward speed (a drift does not stop the car)
+    const back = (side * side - this.lat * this.lat) * (hand ? 0.5 : 1);
+    this.v = (fwd < 0 ? -1 : 1) * Math.sqrt(Math.max(0, fwd * fwd + back));
+    if (Math.abs(this.lat) < 0.02) this.lat = 0;
+    sp = Math.hypot(this.v, this.lat);
     // move with collisions (three circles along the body)
-    const fx = Math.sin(this.ry), fz = Math.cos(this.ry);
     const steps = Math.max(1, Math.ceil((sp * dt) / 0.4));
     let hitSpeed = 0;
     for (let s = 0; s < steps; s++) {
-      this.x += (fx * this.v * dt) / steps;
-      this.z += (fz * this.v * dt) / steps;
+      this.x += ((fx * this.v + rx * this.lat) * dt) / steps;
+      this.z += ((fz * this.v + rz * this.lat) * dt) / steps;
       const cols = colliders(this.x, this.z, 4);
       let pushX = 0, pushZ = 0, hits = 0;
       for (const off of CIRCLES) {
@@ -84,6 +100,7 @@ export class VehicleController {
         const n = Math.hypot(pushX, pushZ) || 1;
         const along = Math.abs((pushX / n) * fx + (pushZ / n) * fz);
         if (along > 0.5 && Math.abs(this.v) > 2) { hitSpeed = Math.max(hitSpeed, Math.abs(this.v)); this.v *= -0.25; } else this.v *= 0.96;
+        this.lat *= 0.5;
       }
     }
     if (hitSpeed > 6) this.hp = Math.max(0, this.hp - (hitSpeed - 5) * 2.2);

@@ -94,6 +94,7 @@ Il salvataggio della partita multigiocatore resta a chi ospita.
 ### Auto, consegne, filiale e secondo piano
 
 - **Auto:** si compra dall'app **Garage** del telefono ($1.800) ed è parcheggiata accanto al negozio ogni mattina. Gli urti la rovinano: il carro attrezzi la ripara ovunque ($250), un meccanico costa meno.
+- **Tuning:** sempre dal Garage migliori **velocità**, **accelerazione**, **freni** e **derapata** (5 livelli ciascuno, da $400 a $4.000). Le auto della polizia vanno a 68 km/h: un'auto truccata arriva a 96 km/h. Le modifiche si vedono (alettone, scarichi, presa d'aria, splitter, neon) e puoi anche riverniciarla ($300). Col freno a mano l'auto derapa.
 - **Consegne a domicilio:** durante il giorno arrivano ordini (app **Ordini**). Prendili alla cassa (E) e portali all'indirizzo sulla mappa. Il **fattorino** (app Staff) fa da solo le consegne legali; i lavoretti extra li consegni tu.
 - **Filiale:** dall'app **Immobili** firmi un contratto per un secondo edificio libero ($4.000). Ha la sua fila di clienti e un commesso, ma ogni 5 giorni paghi affitto e stipendio in più.
 - **Secondo piano:** dall'app Edificio (serve il livello 2): +1 posto in fila, più clienti, un locale più bello e +$150 di spese ogni 5 giorni. Ci sali dalla scala esterna.

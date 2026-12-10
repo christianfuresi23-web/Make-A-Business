@@ -261,6 +261,7 @@ export function makeCar(color = null, opts = {}) {
     sign.position.set(0, 1.4, -0.05);
     g.add(sign);
   }
+  if (opts.tune) addCarMods(g, opts.tune);
   const wheels = [];
   if (dynamic) {
     for (const x of [-0.84, 0.84]) for (const z of [-1.38, 1.38]) {
@@ -274,6 +275,47 @@ export function makeCar(color = null, opts = {}) {
   g.userData.paint = paint;
   g.name = opts.police ? 'policeCar' : 'car';
   return g;
+}
+
+let glowTex = null;
+/** A soft oval of light (white: the material colour tints it). */
+function underglowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 224;
+  const g = c.getContext('2d');
+  g.translate(64, 112); g.scale(1, 1.75);
+  const grd = g.createRadialGradient(0, 0, 10, 0, 0, 64);
+  grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.55, 'rgba(255,255,255,0.75)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(-64, -64, 128, 128);
+  glowTex = new THREE.CanvasTexture(c);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
+  return glowTex;
+}
+
+/** Visible tuning: spoiler (speed), exhausts and bonnet scoop (acceleration), front splitter (brakes), neon underglow (drift). */
+function addCarMods(g, t) {
+  const carbon = new THREE.MeshStandardMaterial({ color: '#1b1b22', roughness: 0.35, metalness: 0.4 });
+  const chrome = new THREE.MeshStandardMaterial({ color: '#d9dee5', roughness: 0.15, metalness: 1 });
+  const add = (geometry, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geometry, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
+  if ((t.speed || 0) >= 2) {
+    const big = t.speed >= 5;
+    for (const x of [-0.55, 0.55]) add(geo('wingPost', () => new THREE.BoxGeometry(0.06, 0.3, 0.12)), carbon, x, 0.98, -1.86);
+    add(geo(big ? 'wingBig' : 'wing', () => new RoundedBoxGeometry(big ? 1.95 : 1.7, 0.06, big ? 0.5 : 0.38, 2, 0.02)), carbon, 0, 1.15, -1.92, -0.12);
+  }
+  if ((t.accel || 0) >= 2) {
+    const pipe = geo('exhaust', () => { const c = new THREE.CylinderGeometry(0.075, 0.075, 0.22, 12); c.rotateX(Math.PI / 2); return c; });
+    for (const x of t.accel >= 4 ? [-0.45, -0.3, 0.3, 0.45] : [-0.38, 0.38]) add(pipe, chrome, x, 0.33, -2.2);
+  }
+  if ((t.accel || 0) >= 4) add(geo('scoop', () => new RoundedBoxGeometry(0.56, 0.14, 0.62, 2, 0.04)), carbon, 0, 0.9, 1.05);
+  if ((t.brake || 0) >= 3) add(geo('splitter', () => new THREE.BoxGeometry(1.85, 0.05, 0.32)), carbon, 0, 0.26, 2.28);
+  if ((t.drift || 0) >= 2) {
+    const glowMat = new THREE.MeshBasicMaterial({ color: t.drift >= 5 ? '#ff3df0' : '#2ee6ff', map: underglowTexture(), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    glowMat.color.multiplyScalar(1.6);
+    const neon = new THREE.Mesh(geo('underglow', () => { const p = new THREE.PlaneGeometry(3.4, 6.0); p.rotateX(-Math.PI / 2); return p; }), glowMat);
+    neon.position.y = 0.2;
+    g.add(neon);
+  }
 }
 
 export function makeTree(scale = 1, color = '#52b788') {

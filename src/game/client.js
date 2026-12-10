@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { NET_VERSION, BUSINESS_TYPES, DAY_START_MIN, DAY_END_MIN, STUN } from '../config.js';
 import { generateCity, collidersNear, groundY, insideBusiness, plotToWorld, BIZ, upperColliders, upperCeiling } from '../sim/citygen.js';
 import { jobTarget, carAction, footAction, holdOk, BreakdownView, branchRegister } from './jobsclient.js';
+import { carStats } from '../sim/carstats.js';
 import { LOBBY, lobbyColliders, lobbyCameraBoxes, insideVan, BAT_RACK } from '../sim/lobbylayout.js';
 import { JAIL, jailColliders } from '../sim/jaillayout.js';
 import { JailView } from '../render/jailview.js';
@@ -378,11 +379,15 @@ export class GameClient {
     const ids = new Set();
     for (const c of st.cars || []) {
       ids.add(c.id);
-      if (this.carMeshes.has(c.id)) continue;
-      const mesh = makeCar(c.color, { taxi: c.kind === 'taxi', wheels: 'dynamic', iridescent: false });
-      mesh.visible = false;
+      const sig = JSON.stringify([c.color, c.kind, c.tune]);
+      const old = this.carMeshes.get(c.id);
+      if (old && old.sig === sig) continue;
+      // new car, or a new paint job / new parts: rebuild the mesh where the old one was
+      const mesh = makeCar(c.color, { taxi: c.kind === 'taxi', wheels: 'dynamic', iridescent: false, tune: c.tune });
+      mesh.visible = !!old?.placed;
       this.cityView.root.add(mesh);
-      this.carMeshes.set(c.id, { id: c.id, ownerId: c.ownerId, kind: c.kind, mesh, x: 0, z: 0, ry: 0, tx: 0, tz: 0, tr: 0, v: 0, hp: 100, placed: false, smokeT: 0 });
+      if (old) { old.mesh.removeFromParent(); old.mesh = mesh; old.sig = sig; continue; }
+      this.carMeshes.set(c.id, { id: c.id, ownerId: c.ownerId, kind: c.kind, mesh, sig, x: 0, z: 0, ry: 0, tx: 0, tz: 0, tr: 0, v: 0, hp: 100, placed: false, smokeT: 0 });
     }
     for (const [id, c] of this.carMeshes) {
       if (!ids.has(id)) { c.mesh.removeFromParent(); this.carMeshes.delete(id); if (this.vehicle.id === id) this.vehicle.exit(); }
@@ -965,6 +970,7 @@ export class GameClient {
     const frozen = this.anyUiOpen() || (this.mine?.stun || 0) > 0;
     const before = v.hp;
     v.boost = (this.mine?.buffs?.tuneup || 0) >= (this.state?.day || 0) ? 1.1 : 1;
+    v.stats = carStats(this.mine?.carTune);
     v.update(dt, (x, z, r) => this.cityColliders(x, z, r), frozen);
     if (v.crash > 6) this.audio.play('crash');
     if (before > 0 && v.hp <= 0) this.toast(t('toast.carBroken'), 'bad');
@@ -1050,6 +1056,11 @@ export class GameClient {
         w.rotation.x += spin;
         if (i % 2 === 1) w.rotation.y = mine ? this.vehicle.steerVis * 0.45 : 0; // front wheels steer
       });
+      // tyre smoke while drifting
+      if (mine && Math.abs(this.vehicle.lat) > 3.2) {
+        c.driftT = (c.driftT || 0) - dt;
+        if (c.driftT <= 0) { c.driftT = 0.06; for (const sd of [-0.85, 0.85]) this.addSmoke(c.x - Math.sin(c.ry) * 1.4 + Math.cos(c.ry) * sd, c.z - Math.cos(c.ry) * 1.4 - Math.sin(c.ry) * sd); }
+      }
       // a damaged car smokes
       if (c.hp < 35 && c.placed) {
         c.smokeT -= dt;

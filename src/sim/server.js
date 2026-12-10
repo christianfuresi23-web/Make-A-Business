@@ -4,7 +4,7 @@ import {
   NET_VERSION, MAX_PLAYERS, START_MONEY, DAY_START_MIN, DAY_END_MIN, DAY_REAL_SECONDS, VAN_COUNTDOWN,
   RIDE_SECONDS, PICKUP_SECONDS, QUOTA, BUSINESS_TYPES, BUSINESS_IDS, BOT_BUSINESS_IDS, DECOR, LEVELS, SHOP_ITEMS,
   PLAYER_BUFFS, LOOT_TABLE, HACK_PACKAGES, HACK_CLIENTS, ARREST_DAYS, CRIME, POLICE, TOKENS_PER_BUSINESSMAN,
-  ALARM_COST, BOT_NAMES, NPC_NAMES, COSMETICS, DEFAULT_APPEARANCE, BILL_PERIOD_DAYS, CAR, STUN, MECH, DEAL,
+  ALARM_COST, BOT_NAMES, NPC_NAMES, COSMETICS, DEFAULT_APPEARANCE, BILL_PERIOD_DAYS, CAR, STUN, MECH, DEAL, CAR_TUNE,
 } from '../config.js';
 import * as E from './economy.js';
 import {
@@ -14,6 +14,7 @@ import {
 import { LOBBY, vanSeat, BAT_RACK } from './lobbylayout.js';
 import { JAIL, cellCenter } from './jaillayout.js';
 import { JobsMixin } from './jobs.js';
+import { TUNE_STATS, normTune, tuneCost } from './carstats.js';
 import { Rng, dist, dist2, clamp, round2 } from '../util.js';
 import { poolSize } from '../i18n.js';
 
@@ -220,6 +221,8 @@ export class GameServer {
       case 'carIn': this.actCarIn(p, msg.id); break;
       case 'carOut': this.actCarOut(p, msg); break;
       case 'repairCar': this.actRepairCar(p); break;
+      case 'tuneCar': this.actTuneCar(p, msg.stat); break;
+      case 'paintCar': this.actPaintCar(p, msg.color); break;
       case 'takeBat': this.actTakeBat(p); break;
       case 'swing': this.actSwing(p); break;
       case 'grab': this.actGrab(p, msg.target); break;
@@ -334,10 +337,34 @@ export class GameServer {
   actBuyCar(p, color) {
     if (p.car) { this.toast(p, 'toast.carOwned', {}, 'info'); return; }
     if (!this.spend(p, CAR.price)) return;
-    p.car = { color: CAR.colors.includes(color) ? color : CAR.colors[0] };
+    p.car = { color: CAR.colors.includes(color) ? color : CAR.colors[0], tune: normTune() };
     this.toast(p, 'toast.carBought', {}, 'good');
     this.sfx(p, 'upgrade');
     if (this.phase === 'day' && p.scene === 'city') this.spawnCarFor(p);
+    this.stateDirty = true; p.meDirty = true;
+  }
+
+  /** One more level of speed, acceleration, brakes or drift (bought from the Garage app). */
+  actTuneCar(p, stat) {
+    if (!p.car || !TUNE_STATS.includes(stat)) return;
+    p.car.tune = normTune(p.car.tune);
+    const lvl = p.car.tune[stat];
+    const cost = tuneCost(lvl);
+    if (cost == null) return;
+    if (!this.spend(p, cost)) return;
+    p.car.tune[stat] = lvl + 1;
+    this.toast(p, 'toast.tuned', { s: `#tune.${stat}`, n: lvl + 1 }, 'good');
+    this.sfx(p, 'upgrade');
+    this.stateDirty = true; p.meDirty = true;
+  }
+
+  actPaintCar(p, color) {
+    if (!p.car || !CAR.colors.includes(color) || p.car.color === color) return;
+    if (!this.spend(p, CAR_TUNE.paint)) return;
+    p.car.color = color;
+    const c = this.carOf(p);
+    if (c && c.kind === 'car') c.color = color;
+    this.toast(p, 'toast.painted', {}, 'good');
     this.stateDirty = true; p.meDirty = true;
   }
 
@@ -1779,7 +1806,7 @@ export class GameServer {
         eliminated: p.eliminated, inVan: p.inVan, wanted: p.wanted, scene: p.scene,
         bat: p.bat, inCar: p.inCar, stunned: this.time < p.stunUntil, grabbedBy: p.grabbedBy, jailed: p.scene === 'jail',
       })),
-      cars: [...this.cars.values()].map((c) => ({ id: c.id, ownerId: c.ownerId, color: c.color, kind: c.kind })),
+      cars: [...this.cars.values()].map((c) => ({ id: c.id, ownerId: c.ownerId, color: c.color, kind: c.kind, tune: normTune(this.players.get(c.ownerId)?.car?.tune) })),
       breakdowns: this.breakdownsPublic(),
       biz: [...this.biz.values()].filter((b) => !this.players.get(b.ownerId)?.pendingElim).map((b) => ({
         id: b.id, type: b.type, ownerId: b.ownerId, ownerName: this.players.get(b.ownerId)?.name || '?', plot: b.plot,
@@ -1806,7 +1833,7 @@ export class GameServer {
       offers: p.offers, channel: p.channel ? { kind: p.channel.kind, t: p.channel.t, total: p.channel.total, target: p.channel.target } : null,
       buffs: p.buffs, lawyerShield: p.lawyerShield, maskDay: p.maskDay, shoesDay: p.shoesDay, eliminated: p.eliminated,
       jail: p.jailT > 0, today: p.today, boughtFrom: p.boughtFrom, biz, debt: p.debt || 0, tokens: p.tokens || 0,
-      elimReason: p.elimReason, inCar: p.inCar, carOwned: !!p.car, carColor: p.car?.color || null, car: (() => { const c = this.carOf(p); return c ? { id: c.id, hp: Math.round(c.hp), kind: c.kind } : null; })(),
+      elimReason: p.elimReason, inCar: p.inCar, carOwned: !!p.car, carColor: p.car?.color || null, carTune: p.car ? normTune(p.car.tune) : null, car: (() => { const c = this.carOf(p); return c ? { id: c.id, hp: Math.round(c.hp), kind: c.kind } : null; })(),
       stun: Math.max(0, p.stunUntil - this.time), grabbedBy: p.grabbedBy, grabbing: p.grabbing, bat: p.bat,
       jailUntil: p.scene === 'jail' ? p.jailUntil : 0, jailed: p.scene === 'jail',
       ...this.jobsMe(p, b),

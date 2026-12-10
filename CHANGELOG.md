@@ -1,5 +1,12 @@
 # Novità
 
+## v0.3.1
+
+- Tuning delle auto dall'app Garage: velocità, accelerazione, freni e derapata, 5 livelli ciascuno ($400, $800, $1.500, $2.500, $4.000). L'app mostra i valori veri (velocità massima in km/h, 0-50 km/h, spazio di frenata da 60 km/h, controllo in derapata) e la velocità delle auto della polizia, così sai quando puoi seminarle
+- Le modifiche si vedono sull'auto: alettone (velocità), scarichi e presa d'aria sul cofano (accelerazione), splitter anteriore (freni), neon sotto la scocca (derapata)
+- Derapata vera: col freno a mano la macchina scivola di lato e alza fumo dalle gomme; più alto è il livello, più gira e meno velocità perde
+- Riverniciatura dell'auto ($300)
+
 ## v0.3.0
 
 - Auto: compra un'auto dal telefono (app Garage, 9 colori), ogni mattina è parcheggiata accanto al negozio. E per salire e scendere, WASD per guidare, Spazio freno a mano, Shift turbo. Con gli urti si danneggia; si ripara col carro attrezzi o da un meccanico
