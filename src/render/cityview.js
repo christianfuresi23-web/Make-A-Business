@@ -463,7 +463,7 @@ export class CityView {
   /** Rebuilds a plot only when what it shows has changed. biz = public business state or null. */
   setPlot(index, biz) {
     const plot = this.city.plots[index];
-    const sig = biz ? JSON.stringify([biz.type, biz.level, [...(biz.decor || [])].sort(), biz.cashier, biz.guard, biz.alarm, biz.ownerName, biz.floors, biz.courier, biz.courierOut, biz.branchOf, getLanguage()]) : `empty|${getLanguage()}`;
+    const sig = biz ? JSON.stringify([biz.type, biz.level, [...(biz.decor || [])].sort(), biz.cashier, biz.guard, biz.alarm, biz.ownerName, biz.floors, biz.courier, biz.courierOut, biz.branchOf, biz.luxury, getLanguage()]) : `empty|${getLanguage()}`;
     const cur = this.plotGroups.get(index);
     if (cur && cur.sig === sig) { cur.biz = biz; return cur; }
     if (cur) this.disposeGroup(cur.group);
@@ -471,7 +471,7 @@ export class CityView {
     if (biz) {
       group = buildBusiness({
         type: biz.type, level: biz.level, decor: biz.decor, cashier: biz.cashier, guard: biz.guard, alarm: biz.alarm,
-        floors: biz.floors || 1, courier: biz.courier, courierOut: biz.courierOut,
+        floors: biz.floors || 1, courier: biz.courier, courierOut: biz.courierOut, luxury: biz.luxury,
         signLines: [t(`biz.${biz.type}`).toUpperCase(), t(biz.branchOf ? 'city.branch' : 'city.owner', { n: biz.ownerName })],
       });
     } else group = buildVacant(t('city.forRent'));

@@ -1,7 +1,7 @@
 // Pure economy rules (unit tested). No randomness inside unless a rand() is passed in.
 import {
   BUSINESS_TYPES, LEVELS, DECOR, REVIEW_WINDOW, BILL_PERIOD_DAYS, GUARD_COST_PER_DAY,
-  ROBBERY_SHARE, HACK_PACKAGES, HACK_CLIENTS, PRICE_MIN, PRICE_MAX, QUOTA, SCORE, DELIVERY, FLOOR2,
+  ROBBERY_SHARE, HACK_PACKAGES, HACK_CLIENTS, PRICE_MIN, PRICE_MAX, QUOTA, SCORE, DELIVERY, FLOOR2, XP, LUXURY, DEMAND_BOOST,
 } from '../config.js';
 import { clamp } from '../util.js';
 
@@ -27,11 +27,14 @@ export function businessmanChance(rating) {
   return 0.001;
 }
 
-/** More stars -> more customers. 4.0 = x1, 5.0 = x1.5, 3.0 = x0.5. */
+/** More stars -> more customers. 3.0 = x0.5, 4.0 = x1, 4.5 = x1.45, 5.0 = x1.9. */
 export function ratingDemandMult(rating) {
   const r = rating == null ? 4.0 : rating;
-  return Math.max(0.15, 0.5 * r - 1);
+  return r >= 4 ? 1 + (r - 4) * 0.9 : Math.max(0.15, 0.5 * r - 1);
 }
+
+/** Luxury customers expect to pay double: the price feels like half of it. */
+const feltPrice = (priceMult, luxury) => (luxury ? Math.max(0.5, priceMult / 2) : priceMult);
 
 /** How fair the price feels to a customer (1..5). Normal price = 4.5 stars. */
 export function priceScore(priceMult) {
@@ -43,8 +46,15 @@ export function priceAttract(priceMult) {
   return clamp(1 / Math.pow(priceMult, 0.8), 0.4, 1.6);
 }
 
-export function clampPrice(m) {
-  return clamp(Math.round(m * 20) / 20, PRICE_MIN, PRICE_MAX);
+export function clampPrice(m, luxury = false) {
+  return clamp(Math.round(m * 20) / 20, PRICE_MIN, luxury ? LUXURY.priceMax : PRICE_MAX);
+}
+
+/** Business experience: level from total XP (level n -> n+1 needs XP.perLevel * n). */
+export function xpLevel(xp = 0) {
+  let level = 1, left = Math.max(0, xp);
+  while (left >= XP.perLevel * level) { left -= XP.perLevel * level; level++; }
+  return { level, into: Math.floor(left), need: XP.perLevel * level };
 }
 
 export function levelInfo(level) {
@@ -73,7 +83,7 @@ export function patienceSeconds(biz) {
 }
 
 export function queueCapacity(biz) {
-  return Math.min(6, levelInfo(biz.level).capacity + ((biz.floors || 1) >= 2 ? 1 : 0));
+  return Math.min(8, levelInfo(biz.level).capacity + ((biz.floors || 1) >= 2 ? 1 : 0) + (biz.luxury ? 1 : 0));
 }
 
 export function unitPrice(biz) {
@@ -96,7 +106,9 @@ export function attractiveness(biz, day = 1) {
   a *= 1 + decorSum(biz, 'demand');
   if ((biz.floors || 1) >= 2) a *= 1 + FLOOR2.demand;
   a *= ratingDemandMult(ratingOf(biz.reviews));
-  a *= priceAttract(biz.priceMult || 1);
+  a *= priceAttract(feltPrice(biz.priceMult || 1, biz.luxury));
+  if (biz.luxury) a *= LUXURY.demand;
+  a *= 1 + XP.demandPerLevel * (xpLevel(biz.xp).level - 1);
   if (biz.boosts?.flyersDay === day) a *= 1.5;
   if (biz.boosts?.contactsDay === day) a *= 1.25;
   if (biz.boosts?.shineDay === day) a *= 1.05;
@@ -121,7 +133,7 @@ export function customerRates(businesses, day = 1) {
     const attr = list.map((b) => attractiveness(b, day));
     // Market size grows with the number of shops and their average appeal...
     const mean = attr.reduce((s, v) => s + v, 0) / k;
-    const market = demand * (1 + 0.4 * (k - 1)) * mean;
+    const market = DEMAND_BOOST * demand * (1 + 0.4 * (k - 1)) * mean;
     // ...but the best-reviewed shop takes a bigger slice (squared weights).
     const sq = attr.map((a) => a * a);
     const sqSum = sq.reduce((s, v) => s + v, 0) || 1;
@@ -134,11 +146,13 @@ export function customerRates(businesses, day = 1) {
  * Stars a customer gives (1..5). kindness: 1 (rude) .. 5 (very kind).
  * Weights: kindness 35%, price 20%, quality 25%, venue 20%; waiting too long costs stars.
  */
-export function reviewStars({ kindness, priceMult, quality, venue, waited = 0 }, rand = Math.random) {
-  let raw = 0.35 * kindness + 0.2 * priceScore(priceMult) + 0.25 * quality + 0.2 * venue;
+export function reviewStars({ kindness, priceMult, quality, venue, waited = 0, luxury = false }, rand = Math.random) {
+  // a kind answer at a fair price and no long wait is a 5-star visit, even in a simple shop
+  let raw = 0.5 * kindness + 0.2 * priceScore(feltPrice(priceMult, luxury)) + 0.15 * quality + 0.15 * venue + 0.3;
   if (waited > 40) raw -= 1;
   else if (waited > 20) raw -= 0.5;
-  raw += (rand() - 0.5) * 0.6;
+  else raw += 0.25;
+  raw += (rand() - 0.5) * 0.5;
   return clamp(Math.round(raw), 1, 5);
 }
 

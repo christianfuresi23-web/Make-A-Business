@@ -31,7 +31,9 @@ export class Hud {
     this.prompts = h('div.col', { style: { alignItems: 'center', gap: '6px' } });
     this.progressBar = h('div');
     this.progress = h('div.progress.hidden', this.progressBar);
-    this.bottom.append(this.progress, this.prompts);
+    this.nitroFill = h('i');
+    this.nitro = h('div.nitro.hidden', h('kbd', 'Shift'), h('b', 'NITRO'), h('div.nbar', this.nitroFill));
+    this.bottom.append(this.nitro, this.progress, this.prompts);
     this.banner = h('div.banner.hidden');
     this.bl = h('div.bl');
     this.el.append(this.tl, this.tr, this.bottom, this.banner, this.bl);
@@ -90,11 +92,12 @@ export class Hud {
       const T = BUSINESS_TYPES[b.type];
       const paused = (b.pausedUntil || 0) >= day;
       const rating = me.biz.rating;
-      const bk = JSON.stringify([b.type, paused, b.pausedUntil, rating, t('hud.open')]);
+      const lvl = me.biz.xp?.level || 1;
+      const bk = JSON.stringify([b.type, paused, b.pausedUntil, rating, t('hud.open'), lvl, b.luxury]);
       if (bk !== this.bk) {
         this.bk = bk;
         put(clear(this.bizChip),
-          icon(T.icon), `${t(`biz.${b.type}`)} · `,
+          icon(T.icon), `${t(`biz.${b.type}`)} · `, h('span.lvl', b.luxury ? [icon('crown'), ` ${lvl}`] : t('xp.short', { n: lvl })), ' · ',
           h(`span.${paused ? 'status-paused' : 'status-open'}`, paused ? t('hud.paused', { d: b.pausedUntil }) : t('hud.open')),
           T.kind === 'shop' ? starIcons(rating) : null,
           T.kind === 'shop' ? h('span', rating == null ? t('hud.noRating') : rating.toFixed(1)) : null);
@@ -113,6 +116,14 @@ export class Hud {
     if ((me?.stun || 0) > 0) parts.push(['.loot', 'taser', t('hud.stunned')]);
     const ek = JSON.stringify(parts);
     if (ek !== this.extraKey) { this.extraKey = ek; clear(this.extra).append(...parts.map(([k, ic, s]) => h(`div.chip${k}`, icon(ic), s))); }
+    // nitro while driving
+    const v = c.vehicle;
+    this.nitro.classList.toggle('hidden', !v?.active);
+    if (v?.active) {
+      this.nitroFill.style.width = `${Math.round(v.nitroFill * 100)}%`;
+      this.nitro.classList.toggle('on', v.nitroOn);
+      this.nitro.classList.toggle('ready', v.nitroReady);
+    }
     // wanted
     const w = me?.wanted || 0;
     const wk = `w${w}`;

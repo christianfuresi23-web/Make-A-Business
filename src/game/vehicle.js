@@ -16,6 +16,8 @@ export class VehicleController {
     this.x = 0; this.z = 0; this.ry = 0; this.v = 0; this.hp = 100;
     this.lat = 0; // sideways speed (drifting)
     this.stats = carStats();
+    this.nitroT = 0;  // nitro left (seconds)
+    this.nitroCd = 0; // recharge left (seconds)
     this.steerVis = 0;
     this.camYaw = 0;
     this.camPos = new THREE.Vector3();
@@ -32,6 +34,14 @@ export class VehicleController {
 
   exit() { this.active = false; this.id = null; this.v = 0; this.lat = 0; }
 
+  get nitroOn() { return this.nitroT > 0; }
+  get nitroReady() { return this.nitroT <= 0 && this.nitroCd <= 0; }
+  /** 0..1 for the HUD: what is left while burning, how charged while recharging. */
+  get nitroFill() {
+    if (this.nitroT > 0) return this.nitroT / this.stats.nitroTime;
+    return this.nitroCd > 0 ? 1 - this.nitroCd / this.stats.nitroRecharge : 1;
+  }
+
   /** colliders(x, z, r) -> boxes; frozen: no input (dialogs, stun). */
   update(dt, colliders, frozen = false) {
     const inp = this.input;
@@ -42,12 +52,19 @@ export class VehicleController {
     const hand = !frozen && inp.isDown('Space');
     const broken = this.hp <= 0;
     const S = this.stats;
-    const top = S.maxSpeed * (this.boost || 1) * (this.hp < 30 ? 0.6 : 1) * (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight') ? 1.12 : 1);
+    // nitro: Shift fires a burst when it is charged; then it has to recharge
+    const shift = inp.wasPressed?.('ShiftLeft') || inp.wasPressed?.('ShiftRight');
+    if (shift && !frozen && !broken && this.nitroReady) { this.nitroT = S.nitroTime; this.nitroStarted = true; }
+    if (this.nitroT > 0) { this.nitroT -= dt; if (this.nitroT <= 0) { this.nitroT = 0; this.nitroCd = S.nitroRecharge; } }
+    else if (this.nitroCd > 0) this.nitroCd = Math.max(0, this.nitroCd - dt);
+    const nitro = this.nitroT > 0;
+    const top = S.maxSpeed * (this.boost || 1) * (this.hp < 30 ? 0.6 : 1) * (nitro ? S.nitroBoost : 1);
     let a = 0;
-    if (!broken && fw) a = this.v < -0.3 ? S.brake : S.accel * (1 - Math.max(0, this.v) / top);
-    else if (!broken && bw) a = this.v > 0.3 ? -S.brake : -S.accel * 0.6 * (1 - Math.max(0, -this.v) / CAR.reverse);
+    if (!broken && fw) a = this.v < -0.3 ? S.brake : S.accel * (nitro ? S.nitroAccel : 1) * (1 - Math.max(0, this.v) / top);
+    else if (!broken && nitro && this.v >= 0) a = S.accel * S.nitroAccel * (1 - Math.max(0, this.v) / top);
+    if (!broken && bw) a = this.v > 0.3 ? -S.brake : -S.accel * 0.6 * (1 - Math.max(0, -this.v) / CAR.reverse);
     this.v += a * dt;
-    if (!fw && !bw) this.v = damp(this.v, 0, 0.9, dt);
+    if (!fw && !bw && !nitro) this.v = damp(this.v, 0, 0.9, dt);
     if (hand) this.v = damp(this.v, 0, S.driftLoss, dt);
     this.v -= this.v * 0.04 * dt;
     this.v = clamp(this.v, -CAR.reverse, top);

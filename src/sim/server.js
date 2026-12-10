@@ -5,6 +5,7 @@ import {
   RIDE_SECONDS, PICKUP_SECONDS, QUOTA, BUSINESS_TYPES, BUSINESS_IDS, BOT_BUSINESS_IDS, DECOR, LEVELS, SHOP_ITEMS,
   PLAYER_BUFFS, LOOT_TABLE, HACK_PACKAGES, HACK_CLIENTS, ARREST_DAYS, CRIME, POLICE, TOKENS_PER_BUSINESSMAN,
   ALARM_COST, BOT_NAMES, NPC_NAMES, COSMETICS, DEFAULT_APPEARANCE, BILL_PERIOD_DAYS, CAR, STUN, MECH, DEAL, CAR_TUNE,
+  CAR_MODELS, CAR_TRADE_IN, TAX, XP, LUXURY,
 } from '../config.js';
 import * as E from './economy.js';
 import {
@@ -14,7 +15,7 @@ import {
 import { LOBBY, vanSeat, BAT_RACK } from './lobbylayout.js';
 import { JAIL, cellCenter } from './jaillayout.js';
 import { JobsMixin } from './jobs.js';
-import { TUNE_STATS, normTune, tuneCost } from './carstats.js';
+import { TUNE_STATS, normTune, tuneCost, carModel } from './carstats.js';
 import { Rng, dist, dist2, clamp, round2 } from '../util.js';
 import { poolSize } from '../i18n.js';
 
@@ -22,7 +23,7 @@ export const TICK = 0.1;
 const MIN_SPAN = DAY_END_MIN - DAY_START_MIN;
 
 function newToday() {
-  return { sales: 0, crime: 0, spent: 0, stolen: 0, served: 0, bills: 0, guard: 0, fines: 0, seized: 0, tokens: 0, startClock: null, paused: false };
+  return { sales: 0, crime: 0, spent: 0, stolen: 0, served: 0, bills: 0, guard: 0, fines: 0, seized: 0, tokens: 0, taxes: 0, startClock: null, paused: false };
 }
 function cleanName(s, fallback) {
   const v = String(s || '').replace(/[<>]/g, '').trim().slice(0, 16);
@@ -217,7 +218,15 @@ export class GameServer {
     if (p.scene === 'jail' && !['app', 'newBiz', 'continue'].includes(k)) return;
     if (this.time < p.stunUntil && ['chStart', 'answer', 'deposit', 'carIn', 'swing', 'grab', 'takeBat'].includes(k)) return;
     switch (k) {
-      case 'buyCar': this.actBuyCar(p, msg.color); break;
+      case 'buyCar': this.actBuyCar(p, msg.color, msg.model); break;
+      case 'receipts': if (b) { b.receipts = !!msg.on; p.meDirty = true; } break;
+      case 'luxury': {
+        if (!b || b.luxury || E.xpLevel(b.xp).level < LUXURY.level || !['shop', 'taxi'].includes(this.type(b).kind)) return;
+        if (!this.spend(p, LUXURY.cost)) return;
+        b.luxury = true;
+        this.afterUpgrade(p, b, 'toast.luxury');
+        break;
+      }
       case 'carIn': this.actCarIn(p, msg.id); break;
       case 'carOut': this.actCarOut(p, msg); break;
       case 'repairCar': this.actRepairCar(p); break;
@@ -301,7 +310,7 @@ export class GameServer {
         break;
       case 'price':
         if (!b) return;
-        b.priceMult = E.clampPrice(+msg.m || 1);
+        b.priceMult = E.clampPrice(+msg.m || 1, b.luxury);
         this.stateDirty = true; p.meDirty = true;
         break;
       case 'use': this.actUse(p, msg.item); break;
@@ -334,11 +343,21 @@ export class GameServer {
   }
 
   // ------------------------------------------------------------------ cars
-  actBuyCar(p, color) {
-    if (p.car) { this.toast(p, 'toast.carOwned', {}, 'info'); return; }
-    if (!this.spend(p, CAR.price)) return;
-    p.car = { color: CAR.colors.includes(color) ? color : CAR.colors[0], tune: normTune() };
-    this.toast(p, 'toast.carBought', {}, 'good');
+  /** Buys a car model; the old one is traded in (the tuning parts move to the new car). */
+  actBuyCar(p, color, modelId) {
+    const m = CAR_MODELS.find((x) => x.id === modelId) || CAR_MODELS[0];
+    if (p.car && (p.car.model || 'city') === m.id) { this.toast(p, 'toast.carOwned', {}, 'info'); return; }
+    const tradeIn = p.car ? Math.round(carModel(p.car.model).price * CAR_TRADE_IN) : 0;
+    const net = m.price - tradeIn;
+    if (net > 0 && !this.spend(p, net)) return;
+    if (net < 0) p.money -= net;
+    const first = !p.car;
+    const col = CAR.colors.includes(color) ? color : p.car?.color || CAR.colors[0];
+    p.car = { color: col, tune: normTune(p.car?.tune), model: m.id };
+    const parked = this.carOf(p);
+    if (parked && parked.kind === 'car') { parked.model = m.id; parked.color = col; parked.hp = 100; }
+    p.carHp = 100;
+    this.toast(p, first ? 'toast.carBought' : 'toast.carSwapped', { m: `#carm.${m.id}` }, 'good');
     this.sfx(p, 'upgrade');
     if (this.phase === 'day' && p.scene === 'city') this.spawnCarFor(p);
     this.stateDirty = true; p.meDirty = true;
@@ -380,7 +399,7 @@ export class GameServer {
       [x, z] = plotToWorld(plot, ...CAR.parkLocal);
       ry = plot.rot;
     } else { x = p.x + 3; z = p.z; ry = 0; }
-    const car = { id: this.newId('V'), ownerId: p.id, color: taxi ? '#ffcc00' : p.car.color, kind: taxi ? 'taxi' : 'car', x, z, ry, v: 0, hp: p.carHp ?? 100, driver: null };
+    const car = { id: this.newId('V'), ownerId: p.id, color: taxi ? '#ffcc00' : p.car.color, kind: taxi ? 'taxi' : 'car', model: p.car?.model || 'city', x, z, ry, v: 0, hp: p.carHp ?? 100, driver: null };
     this.cars.set(car.id, car);
     this.stateDirty = true;
     return car;
@@ -476,6 +495,35 @@ export class GameServer {
     }
   }
 
+  /** A legal sale: 24% tax with a receipt, none without (it counts for a tax check). Earns XP. Returns what you keep. */
+  sale(b, gross, xp = XP.sale) {
+    const main = (b?.branchOf && this.biz.get(b.branchOf)) || b;
+    const owner = main && this.players.get(main.ownerId);
+    let net = gross;
+    if (main && main.receipts !== false) {
+      const tax = Math.round(gross * TAX.rate);
+      net = gross - tax;
+      if (owner) owner.today.taxes = (owner.today.taxes || 0) + tax;
+    } else if (main) main.unprinted = (main.unprinted || 0) + 1;
+    if (owner) owner.today.sales += net;
+    if (main) this.addXp(main, xp);
+    return net;
+  }
+
+  addXp(b, n) {
+    const before = E.xpLevel(b.xp).level;
+    b.xp = (b.xp || 0) + n;
+    const after = E.xpLevel(b.xp).level;
+    const owner = this.players.get(b.ownerId);
+    if (owner) owner.meDirty = true;
+    if (after <= before) return;
+    this.stateDirty = true;
+    if (!owner || owner.bot) return;
+    this.toast(owner, 'toast.levelUp', { n: after }, 'gold');
+    if (after >= LUXURY.level && before < LUXURY.level) this.toast(owner, 'toast.luxuryUnlocked', {}, 'gold');
+    this.sfx(owner, 'upgrade');
+  }
+
   spend(p, cost) {
     if (p.money < cost) { this.toast(p, 'toast.noMoney', {}, 'bad'); this.sfx(p, 'error'); return false; }
     p.money -= cost;
@@ -532,8 +580,8 @@ export class GameServer {
     if (p.boughtFrom.includes(b.id)) { this.toast(p, 'toast.notNow', {}, 'bad'); return; }
     const price = playerPrice(b);
     if (!this.spend(p, price)) return;
-    b.register += price;
-    if (owner) { owner.today.sales += price; owner.meDirty = true; this.toast(owner, 'toast.playerBought', { n: p.name, p: price }, 'good'); this.sfx(owner, 'cash'); }
+    b.register += this.sale(b, price);
+    if (owner) { owner.meDirty = true; this.toast(owner, 'toast.playerBought', { n: p.name, p: price }, 'good'); this.sfx(owner, 'cash'); }
     p.boughtFrom.push(b.id);
     this.applyBuff(p, this.type(b).buff);
     this.toast(p, 'toast.youBought', { n: owner?.name || '?' }, 'good');
@@ -774,7 +822,7 @@ export class GameServer {
       id: this.newId('B'), type, ownerId: p.id, plot: plot.index, level: 1, decor: [],
       priceMult: p.bot ? this.rng.pick([0.9, 1, 1, 1.1, 1.2]) : 1, cashier: false, guard: false, alarm: false,
       register: 0, reviews: [], pausedUntil: 0, robbedToday: false, boosts: {}, heat: 0,
-      ownerOnline: p.connected || p.bot, queue: [], robbery: null,
+      ownerOnline: p.connected || p.bot, queue: [], robbery: null, receipts: true, xp: 0, luxury: false,
     };
     this.biz.set(b.id, b);
     p.bizId = b.id;
@@ -1030,6 +1078,7 @@ export class GameServer {
         id: b.id, type: b.type, ownerId: b.ownerId, plot: b.plot, level: b.level, decor: b.decor, priceMult: b.priceMult,
         cashier: b.cashier, guard: b.guard, alarm: b.alarm, reviews: b.branchOf ? [] : b.reviews.slice(-60), pausedUntil: b.pausedUntil,
         boosts: b.boosts, heat: b.heat, floors: b.floors || 1, courier: !!b.courier, branchOf: b.branchOf || null, branchId: b.branchId || null,
+        xp: b.xp || 0, luxury: !!b.luxury, receipts: b.receipts !== false,
       })),
     };
   }
@@ -1048,7 +1097,7 @@ export class GameServer {
       const owner = this.players.get(sb.ownerId);
       if (!BUSINESS_TYPES[sb.type]) continue;
       this.biz.set(sb.id, {
-        decor: [], reviews: [], boosts: {}, heat: 0, priceMult: 1, floors: 1, courier: false, ...sb,
+        decor: [], reviews: [], boosts: {}, heat: 0, priceMult: 1, floors: 1, courier: false, xp: 0, luxury: false, receipts: true, ...sb,
         register: 0, queue: [], robbery: null, robbedToday: false, ownerOnline: !!owner?.bot,
       });
     }
@@ -1260,15 +1309,16 @@ export class GameServer {
     }
     kindness = clamp(kindness, 1, 5);
     const price = E.unitPrice(b) * (n.kind === 'boss' ? 2 : 1);
-    b.register += price;
-    if (owner) { owner.today.sales += price; owner.today.served++; owner.meDirty = true; }
+    const net = this.sale(b, price, n.kind === 'boss' ? XP.boss : XP.sale);
+    b.register += net;
+    if (owner) { owner.today.served++; owner.meDirty = true; }
     const stars = E.reviewStars({
-      kindness, priceMult: b.priceMult, quality: E.qualityScore(b, this.day), venue: E.venueScore(b), waited: n.waitT,
+      kindness, priceMult: b.priceMult, quality: E.qualityScore(b, this.day), venue: E.venueScore(b), waited: n.waitT, luxury: !!b.luxury,
     }, () => this.rng.next());
     this.addReview(b, stars, `r.${stars}`, n);
     if (owner && n.kind === 'boss') { owner.tokens += TOKENS_PER_BUSINESSMAN; owner.today.tokens += TOKENS_PER_BUSINESSMAN; }
     if (owner && !owner.bot) {
-      this.toast(owner, 'toast.sale', { p: price }, 'good');
+      this.toast(owner, 'toast.sale', { p: net }, 'good');
       this.sfx(owner, 'cash');
       if (n.kind === 'boss') {
         this.sendTo(owner, { t: 'tokens', n: TOKENS_PER_BUSINESSMAN });
@@ -1539,7 +1589,7 @@ export class GameServer {
         // from 2 stars, officers far away (or chasing a car) drive a patrol car
         const tCar = t.inCar ? this.cars.get(t.inCar) : null;
         o.inCar = t.wanted >= 2 && (d > 20 || (!!tCar && Math.abs(tCar.v) > 2 && d > 5));
-        const speed = o.inCar ? POLICE.carSpeed + (tCar ? 5 : 0) : POLICE.chaseSpeed + (t.wanted - 1) * POLICE.chasePerStar;
+        const speed = o.inCar ? POLICE.carSpeed + (tCar ? 5 : 0) + Math.max(0, t.wanted - 2) * POLICE.carPerStar : POLICE.chaseSpeed + (t.wanted - 1) * POLICE.chasePerStar;
         if (o.sees && d < 30 && !o.inCar) {
           const dx = t.x - o.x, dz = t.z - o.z;
           if (d > 0.6) {
@@ -1806,13 +1856,13 @@ export class GameServer {
         eliminated: p.eliminated, inVan: p.inVan, wanted: p.wanted, scene: p.scene,
         bat: p.bat, inCar: p.inCar, stunned: this.time < p.stunUntil, grabbedBy: p.grabbedBy, jailed: p.scene === 'jail',
       })),
-      cars: [...this.cars.values()].map((c) => ({ id: c.id, ownerId: c.ownerId, color: c.color, kind: c.kind, tune: normTune(this.players.get(c.ownerId)?.car?.tune) })),
+      cars: [...this.cars.values()].map((c) => ({ id: c.id, ownerId: c.ownerId, color: c.color, kind: c.kind, model: c.model || 'city', tune: normTune(this.players.get(c.ownerId)?.car?.tune) })),
       breakdowns: this.breakdownsPublic(),
       biz: [...this.biz.values()].filter((b) => !this.players.get(b.ownerId)?.pendingElim).map((b) => ({
         id: b.id, type: b.type, ownerId: b.ownerId, ownerName: this.players.get(b.ownerId)?.name || '?', plot: b.plot,
         level: b.level, decor: b.decor, priceMult: b.priceMult, cashier: b.cashier, guard: b.guard, alarm: b.alarm,
         pausedUntil: b.pausedUntil, ownerOnline: b.ownerOnline, robbedToday: b.robbedToday, robbing: !!b.robbery,
-        price: playerPrice(b), branchOf: b.branchOf || null, branchId: b.branchId || null, floors: b.floors || 1, courier: !!b.courier, courierOut: !!b.courierBusy,
+        price: playerPrice(b), branchOf: b.branchOf || null, branchId: b.branchId || null, xpLevel: E.xpLevel(b.xp).level, luxury: !!b.luxury, floors: b.floors || 1, courier: !!b.courier, courierOut: !!b.courierBusy,
       })),
     };
   }
@@ -1826,6 +1876,7 @@ export class GameServer {
         id: b.id, register: b.register, reviews: b.reviews.slice(-40), rating: E.ratingOf(b.reviews), nReviews: b.reviews.length,
         front: front ? { npc: front.id, q: front.q, qp: b.type === 'taxi' ? 'q.taxi' : b.type === 'mechanic' ? 'q.mechanic' : 'q.generic', boss: front.kind === 'boss', wait: front.waitT, patience: front.patience } : null,
         queue: b.queue.length, heat: b.heat || 0, boosts: b.boosts,
+        xp: { ...E.xpLevel(b.xp), total: b.xp || 0 }, receipts: b.receipts !== false, unprinted: b.unprinted || 0, luxury: !!b.luxury,
       };
     }
     return {
@@ -1833,7 +1884,7 @@ export class GameServer {
       offers: p.offers, channel: p.channel ? { kind: p.channel.kind, t: p.channel.t, total: p.channel.total, target: p.channel.target } : null,
       buffs: p.buffs, lawyerShield: p.lawyerShield, maskDay: p.maskDay, shoesDay: p.shoesDay, eliminated: p.eliminated,
       jail: p.jailT > 0, today: p.today, boughtFrom: p.boughtFrom, biz, debt: p.debt || 0, tokens: p.tokens || 0,
-      elimReason: p.elimReason, inCar: p.inCar, carOwned: !!p.car, carColor: p.car?.color || null, carTune: p.car ? normTune(p.car.tune) : null, car: (() => { const c = this.carOf(p); return c ? { id: c.id, hp: Math.round(c.hp), kind: c.kind } : null; })(),
+      elimReason: p.elimReason, inCar: p.inCar, carOwned: !!p.car, carColor: p.car?.color || null, carTune: p.car ? normTune(p.car.tune) : null, carModel: p.car ? p.car.model || 'city' : null, car: (() => { const c = this.carOf(p); return c ? { id: c.id, hp: Math.round(c.hp), kind: c.kind } : null; })(),
       stun: Math.max(0, p.stunUntil - this.time), grabbedBy: p.grabbedBy, grabbing: p.grabbing, bat: p.bat,
       jailUntil: p.scene === 'jail' ? p.jailUntil : 0, jailed: p.scene === 'jail',
       ...this.jobsMe(p, b),

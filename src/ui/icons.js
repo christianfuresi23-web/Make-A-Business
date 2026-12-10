@@ -299,6 +299,10 @@ const RAW = {
   branch: `<path d="M2.6 21V10.4L7.8 7l5.2 3.4V21z" fill="${O}"/><path d="M11.4 21V6.2l5-3.2 5 3.2V21z" fill="${B}"/>
     <rect x="5.8" y="14.6" width="3.6" height="6.4" fill="${W}" stroke-width="1.2"/><rect x="14.6" y="9" width="3.6" height="3.2" fill="${LB}" stroke-width="1.1"/><rect x="14.6" y="14.6" width="3.6" height="3.2" fill="${LB}" stroke-width="1.1"/>`,
   taser: `<path d="M13.6 2.6 5.4 13.4h5.4l-1.6 8 8.4-11h-5.4z" fill="${LB}"/>`,
+  receipt: `<path d="M5.4 2.8h13.2v18.4l-2.2-1.4-2.2 1.4-2.2-1.4-2.2 1.4-2.2-1.4-2.2 1.4z" fill="${W}"/><path d="M8.2 7.4h7.6M8.2 10.4h7.6M8.2 13.4h4.6" stroke-width="1.4"/>
+    <path d="M13.8 16.2h2" stroke="${G}" stroke-width="2"/>`,
+  tune_nitro: `<rect x="6.6" y="5.4" width="7.6" height="15" rx="2.6" fill="${B}"/><rect x="8.4" y="2.6" width="4" height="2.8" rx=".6" fill="${GR}"/>
+    <path d="M8.6 10h3.6M8.6 13h3.6" stroke="${W}" stroke-width="1.4"/><path d="M15.6 9.4c2.6 1.4 3.6 3.4 3.6 5.6s-1 3.6-2.6 4.4c.6-1.6.2-3-1-4.2" fill="${O}" stroke-width="1.2"/>`,
   tune_speed: `<path d="M3 16a9 9 0 0 1 18 0z" fill="${W}"/><path d="M12 16l5-5.4" stroke="${R}" stroke-width="2.2"/><circle cx="12" cy="16" r="1.6" fill="${INK}" stroke="none"/>
     <path d="M5.6 12.4l1.2.8M12 7.2v1.4M18.4 12.4l-1.2.8" stroke-width="1.4"/>`,
   tune_accel: `<path d="M9 5.4 16.6 12 9 18.6z" fill="${G}"/><path d="M2.6 8.4h4M1.8 12h5M2.6 15.6h4" stroke="${O}" stroke-width="1.8"/><path d="M17.6 5.4v13.2" stroke-width="2"/>`,

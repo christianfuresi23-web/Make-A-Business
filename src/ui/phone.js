@@ -4,9 +4,9 @@ import { h, clear } from './dom.js';
 import { icon, starIcons } from './icons.js';
 import { t, tPool } from '../i18n.js';
 import { formatMoney, formatClock } from '../util.js';
-import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2, CAR_TUNE, POLICE } from '../config.js';
+import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2, CAR_TUNE, POLICE, CAR_MODELS, CAR_TRADE_IN, TAX, LUXURY } from '../config.js';
 import { makeCar } from '../render/props.js';
-import { TUNE_STATS, carStats, tuneCost, kmh, zeroTo50, brakeFrom60, normTune } from '../sim/carstats.js';
+import { TUNE_STATS, carStats, tuneCost, kmh, zeroTo50, brakeFrom60, normTune, carModel } from '../sim/carstats.js';
 import * as E from '../sim/economy.js';
 import { PreviewStage } from '../render/preview.js';
 import { buildBusiness } from '../render/buildings.js';
@@ -87,15 +87,16 @@ export class Phone {
     const k = {
       null: [st.day],
       bank: [me.money, me.biz?.register, me.today, b.cashier, b.guard, st.day],
-      building: [b.level, b.decor, me.money, this.sel, b.floors],
+      building: [b.level, b.decor, me.money, this.sel, b.floors, b.luxury, me.biz?.xp?.total],
       staff: [b.cashier, b.guard, b.alarm, b.type, b.courier],
       reviews: [me.biz?.nReviews, me.biz?.rating, me.biz?.reviews?.length],
-      prices: [b.priceMult, b.type],
+
       map: [],
       jobs: [me.contract, me.offers, me.channel?.kind],
       bag: [c.app.profile.items, me.buffs, me.shoesDay, me.maskDay, me.lawyerShield, c.phase],
       city: [(st.biz || []).map((x) => [x.id, x.level, x.pausedUntil, x.ownerOnline, x.price, x.ownerName])],
-      garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type, me.carTune],
+      garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type, me.carTune, me.carModel, this.carPick],
+      prices: [b.priceMult, b.type, b.luxury, me.biz?.receipts, me.biz?.unprinted],
       orders: [me.orders, me.rides, me.breakdown, me.deals, me.order, b.type],
       realestate: [me.branch, me.money, (st.biz || []).map((x) => x.plot), this.rePlot, b.type],
     }[this.app];
@@ -148,7 +149,7 @@ export class Phone {
         h('div', { style: { fontSize: '12px', fontWeight: 800, color: '#c1121f', marginTop: '6px' } }, t('bank.warning'))));
     }
     const td = me.today || {};
-    const rows = [['summary.sales', td.sales], ['summary.crime', td.crime], ['summary.upgrades', -td.spent], ['summary.stolen', -td.stolen]].filter(([, v]) => v);
+    const rows = [['summary.sales', td.sales], ['summary.crime', td.crime], ['bank.taxes', -td.taxes], ['summary.upgrades', -td.spent], ['summary.stolen', -td.stolen], ['report.fines', -td.fines]].filter(([, v]) => v);
     body.append(h('div.card', h('div', { style: { fontWeight: 900 } }, t('bank.log')),
       rows.length ? rows.map(([k, v]) => h('div.line', h('span', t(k)), h('span', { style: { color: v < 0 ? '#c1121f' : '#0b8a4a' } }, `${v > 0 ? '+' : ''}${formatMoney(v)}`))) : h('div.muted', t('bank.noLog'))));
   }
@@ -169,8 +170,19 @@ export class Phone {
     // preview
     const canvas = h('canvas');
     const lbl = h('div.lbl', sel && !sel.owned ? t('building.after') : t('building.current'));
+    const xp = me?.biz?.xp;
+    if (xp) {
+      const bar = h('div'); bar.style.width = `${Math.round((xp.into / xp.need) * 100)}%`;
+      const canLux = !b.luxury && ['shop', 'taxi'].includes(BUSINESS_TYPES[b.type].kind);
+      body.append(h('div.card.hl',
+        h('div', { style: { fontWeight: 900 } }, icon('levelup'), ' ', t('xp.level', { n: xp.level }), b.luxury ? [' · ', icon('crown'), ' Luxury'] : null),
+        h('div.qbar', bar), h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t('xp.next', { a: xp.into, b: xp.need })),
+        canLux ? h('div', { style: { fontSize: '12px', fontWeight: 700, marginTop: '4px' } }, t('luxury.desc', { n: LUXURY.level })) : null,
+        canLux ? h('button.btn.small.green', { disabled: xp.level < LUXURY.level || (me.money || 0) < LUXURY.cost, on: { click: () => c.action('luxury') } },
+          xp.level < LUXURY.level ? t('luxury.locked', { n: LUXURY.level }) : t('luxury.buy', { c: formatMoney(LUXURY.cost) })) : null));
+    }
     body.append(h('div', { style: { fontWeight: 900 } }, `${t('building.level', { n: b.level })} / ${LEVELS.length}`), h('div.preview-box', canvas, lbl));
-    const state = { type: b.type, level: b.level, decor: [...b.decor], cashier: b.cashier, guard: b.guard, alarm: b.alarm, floors: b.floors || 1, courier: b.courier, signLines: [t(`biz.${b.type}`).toUpperCase(), t('city.owner', { n: b.ownerName })] };
+    const state = { type: b.type, level: b.level, decor: [...b.decor], cashier: b.cashier, guard: b.guard, alarm: b.alarm, floors: b.floors || 1, courier: b.courier, luxury: b.luxury, signLines: [t(`biz.${b.type}`).toUpperCase(), t('city.owner', { n: b.ownerName })] };
     if (sel && !sel.owned) { if (sel.id === 'level') state.level++; else if (sel.id === 'floor2') state.floors = 2; else state.decor.push(sel.id); }
     this.disposePreview();
     const stage = new PreviewStage(canvas, { distance: 30, height: 15, target: new THREE.Vector3(0, 2, -1.5) });
@@ -228,20 +240,33 @@ export class Phone {
     const car = me.car;
     const owned = !!me.carOwned || !!car;
     const color = car?.kind === 'taxi' ? '#ffcc00' : owned ? me.carColor || CAR.colors[0] : this.carColor || CAR.colors[0];
+    const showModel = this.carPick || me.carModel || 'city';
     const canvas = h('canvas');
     body.append(h('div.preview-box', canvas, h('div.lbl', car?.kind === 'taxi' ? t('garage.yourTaxi') : owned ? t('garage.yourCar') : t('garage.buyTitle'))));
     this.disposePreview();
     const stage = new PreviewStage(canvas, { distance: 7.5, height: 2.8, target: new THREE.Vector3(0, 0.6, 0) });
-    const mesh = makeCar(color, { iridescent: false, taxi: car?.kind === 'taxi', tune: me.carTune });
+    const mesh = makeCar(color, { iridescent: false, taxi: car?.kind === 'taxi' && !this.carPick, tune: me.carTune, model: showModel });
     stage.setObject(mesh);
     stage.start((dt) => { mesh.rotation.y += dt * 0.5; });
     this.preview = { stage };
     const small = (txt) => h('div', { style: { fontSize: '12px', fontWeight: 700 } }, txt);
+    // the dealership: six models, dearer when faster (your old car is traded in)
+    const tradeIn = me.carOwned ? Math.round(carModel(me.carModel).price * CAR_TRADE_IN) : 0;
+    const shop = h('div.card', h('div', { style: { fontWeight: 900 } }, t('garage.models')), small(me.carOwned ? t('garage.tradeIn', { c: formatMoney(tradeIn) }) : t('garage.buyDesc')));
+    for (const m of CAR_MODELS) {
+      const s = carStats(me.carTune, m.id), mine = me.carOwned && me.carModel === m.id, cost = m.price - tradeIn;
+      shop.append(h(`div.tune-row${showModel === m.id ? '.pick' : ''}`, { on: { click: () => { this.carPick = m.id; this.render(); } } },
+        h('div.bigico', icon('car')),
+        h('div.grow', h('div', { style: { fontWeight: 900 } }, t(`carm.${m.id}`), ' · ', formatMoney(m.price)),
+          small(`${kmh(s.maxSpeed)} km/h · 0-50 ${zeroTo50(s).toFixed(1)} s · ${brakeFrom60(s).toFixed(1)} m`)),
+        mine ? h('span', { style: { fontWeight: 900 } }, icon('check'))
+          : h('button.btn.small.green', { disabled: (me.money || 0) < cost, on: { click: (e) => { e.stopPropagation(); c.action('buyCar', { model: m.id, color: me.carOwned ? me.carColor : color }); this.carPick = null; setTimeout(() => this.refresh(), 300); } } },
+            cost > 0 ? formatMoney(cost) : t('garage.swap'))));
+    }
     if (!owned) {
-      body.append(h('div.card', small(t('garage.buyDesc'))));
       body.append(h('div', { style: { fontWeight: 900 } }, t('garage.color')));
       body.append(h('div.swatches', CAR.colors.map((col) => h(`button.swatch${col === color ? '.on' : ''}`, { style: { background: col }, on: { click: () => { this.carColor = col; this.render(); } } }))));
-      body.append(h('button.btn.green', { disabled: (me.money || 0) < CAR.price, on: { click: () => { c.action('buyCar', { color }); setTimeout(() => this.refresh(), 300); } } }, t('garage.buy', { c: formatMoney(CAR.price) })));
+      body.append(shop);
       if (!b) body.append(h('div.card', small(t('garage.noBiz'))));
     } else {
       const hp = car ? car.hp : 100;
@@ -253,15 +278,17 @@ export class Phone {
       // tuning: 5 levels of speed, acceleration, brakes and drift
       if (!me.carOwned) body.append(h('div.card', small(t('garage.needCar'))));
       else {
-        const tune = normTune(me.carTune), now = carStats(tune);
+        const tune = normTune(me.carTune), now = carStats(tune, me.carModel);
         const val = (k, s) => (k === 'speed' ? t('tune.speed.v', { v: kmh(s.maxSpeed) }) : k === 'accel' ? t('tune.accel.v', { v: zeroTo50(s).toFixed(1) })
-          : k === 'brake' ? t('tune.brake.v', { v: brakeFrom60(s).toFixed(1) }) : t('tune.drift.v', { v: Math.round((s.driftSteer / 1.5) * 100) }));
-        const short = (k, s) => (k === 'speed' ? `${kmh(s.maxSpeed)} km/h` : k === 'accel' ? `${zeroTo50(s).toFixed(1)} s` : k === 'brake' ? `${brakeFrom60(s).toFixed(1)} m` : `${Math.round((s.driftSteer / 1.5) * 100)}%`);
+          : k === 'brake' ? t('tune.brake.v', { v: brakeFrom60(s).toFixed(1) }) : k === 'nitro' ? t('tune.nitro.v', { v: kmh(s.maxSpeed * s.nitroBoost), s: s.nitroTime.toFixed(1), r: s.nitroRecharge.toFixed(0) })
+          : t('tune.drift.v', { v: Math.round((s.driftSteer / 1.5) * 100) }));
+        const short = (k, s) => (k === 'speed' ? `${kmh(s.maxSpeed)} km/h` : k === 'accel' ? `${zeroTo50(s).toFixed(1)} s` : k === 'brake' ? `${brakeFrom60(s).toFixed(1)} m`
+          : k === 'nitro' ? `${kmh(s.maxSpeed * s.nitroBoost)} km/h · ${s.nitroTime.toFixed(1)} s · ${s.nitroRecharge.toFixed(0)} s` : `${Math.round((s.driftSteer / 1.5) * 100)}%`);
         const card = h('div.card', h('div', { style: { fontWeight: 900 } }, t('garage.stats')), small(t('garage.tuneHint')),
-          small(t('garage.police', { v: kmh(POLICE.carSpeed + 5) })));
+          small(t('garage.police', { v: kmh(POLICE.carSpeed + 5), w: kmh(POLICE.carSpeed + 5 + POLICE.carPerStar) })));
         for (const k of TUNE_STATS) {
           const lvl = tune[k], cost = tuneCost(lvl);
-          const next = cost != null ? carStats({ ...tune, [k]: lvl + 1 }) : null;
+          const next = cost != null ? carStats({ ...tune, [k]: lvl + 1 }, me.carModel) : null;
           const dots = h('span.tune-dots', ...Array.from({ length: CAR_TUNE.max }, (_, i) => h(`i${i < lvl ? '.on' : ''}`)));
           card.append(h('div.tune-row',
             h('div.bigico', icon(`tune_${k}`)),
@@ -270,7 +297,7 @@ export class Phone {
               ? h('button.btn.small.green', { disabled: (me.money || 0) < cost, on: { click: () => { c.action('tuneCar', { stat: k }); setTimeout(() => this.refresh(), 300); } } }, t('tune.up', { c: formatMoney(cost) }))
               : h('span', { style: { fontWeight: 900 } }, icon('check'), ' ', t('tune.max'))));
         }
-        body.append(card);
+        body.append(card, shop);
         // repaint
         const pick = this.carColor && this.carColor !== me.carColor ? this.carColor : null;
         body.append(h('div', { style: { fontWeight: 900 } }, t('garage.color')));
@@ -363,11 +390,20 @@ export class Phone {
     const show = (m) => { val.textContent = `${formatMoney(Math.round(T.price * m))} (${Math.round(m * 100)}%)`; };
     show(b.priceMult);
     const slider = h('input.price', {
-      type: 'range', min: PRICE_MIN, max: PRICE_MAX, step: 0.05, value: b.priceMult,
+      type: 'range', min: PRICE_MIN, max: b.luxury ? LUXURY.priceMax : PRICE_MAX, step: 0.05, value: b.priceMult,
       on: { input: (e) => show(+e.target.value), change: (e) => c.action('price', { m: +e.target.value }) },
     });
     body.append(h('div.card.hl', h('div.k', t('prices.title')), val, slider, h('div', { style: { fontSize: '13px', fontWeight: 800 } }, t('prices.base', { p: formatMoney(T.price) }))),
-      h('div.card', { style: { fontWeight: 700, fontSize: '14px' } }, t('prices.hint')));
+      h('div.card', { style: { fontWeight: 700, fontSize: '14px' } }, t(b.luxury ? 'prices.hintLuxury' : 'prices.hint')));
+    // receipts: 24% tax, or none and the risk of a tax check
+    const me = c.mine || {};
+    const on = me.biz?.receipts !== false;
+    body.append(h('div.card',
+      h('div.row', h('div.bigico', icon('receipt')), h('div.grow', h('div', { style: { fontWeight: 900 } }, t('receipts.title')),
+        h('div', { style: { fontSize: '12px', fontWeight: 700 } }, t(on ? 'receipts.on' : 'receipts.off', { p: Math.round(TAX.rate * 100), n: TAX.maxUnprinted, v: formatMoney(TAX.fine) })))),
+      h('div.row', { style: { justifyContent: 'space-between', marginTop: '6px' } },
+        h('span', { style: { fontWeight: 800, fontSize: '13px' } }, t('receipts.today', { n: me.biz?.unprinted || 0, t: formatMoney(me.today?.taxes || 0) })),
+        h(`button.btn.small.${on ? 'red' : 'green'}`, { on: { click: () => c.action('receipts', { on: !on }) } }, t(on ? 'receipts.stop' : 'receipts.start')))));
   }
 
   app_map(body) {

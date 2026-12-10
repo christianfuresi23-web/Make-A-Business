@@ -1,7 +1,7 @@
 // Game data and balance. Every number that shapes the economy lives here so it can be tuned in one place.
 
-export const GAME_VERSION = '0.3.1';
-export const NET_VERSION = 4;
+export const GAME_VERSION = '0.4.0';
+export const NET_VERSION = 5;
 export const MAX_PLAYERS = 10;
 export const MAX_SLOTS = 3;
 export const DEFAULT_BOTS = 3;
@@ -67,11 +67,11 @@ export const FLOOR2 = { cost: 3000, bills: 150, minLevel: 2, demand: 0.12, venue
 
 // Building levels: venue score (1..5) and other effects. cost = price to reach that level.
 export const LEVELS = [
-  { cost: 0,     venue: 2.4, quality: 0.0, demand: 1.0,  capacity: 3 },
-  { cost: 1200,  venue: 3.1, quality: 0.3, demand: 1.15, capacity: 4 },
-  { cost: 3000,  venue: 3.8, quality: 0.6, demand: 1.3,  capacity: 5 },
-  { cost: 7000,  venue: 4.4, quality: 0.9, demand: 1.5,  capacity: 6 },
-  { cost: 15000, venue: 5.0, quality: 1.2, demand: 1.75, capacity: 6 },
+  { cost: 0,     venue: 2.4, quality: 0.0, demand: 1.0,  capacity: 4 },
+  { cost: 1200,  venue: 3.1, quality: 0.3, demand: 1.15, capacity: 5 },
+  { cost: 3000,  venue: 3.8, quality: 0.6, demand: 1.3,  capacity: 6 },
+  { cost: 7000,  venue: 4.4, quality: 0.9, demand: 1.5,  capacity: 7 },
+  { cost: 15000, venue: 5.0, quality: 1.2, demand: 1.75, capacity: 8 },
 ];
 
 // Single upgrades bought from the phone's Building app (Roblox-tycoon style, but from the phone).
@@ -166,6 +166,7 @@ export const POLICE = {
   chaseSpeed: 6.0,          // + chasePerStar for each star: faster than jogging, slower than sprinting
   chasePerStar: 0.35,
   carSpeed: 14,             // from 2 stars, officers far away come by car (faster when you drive too)
+  carPerStar: 6,            // police cars are faster from 3 stars
   arrestRange: 1.5,
   arrestTime: 0.9,
   sightRange: 36,
@@ -185,8 +186,26 @@ export const CAR = {
   colors: ['#ff6a00', '#7b2ff7', '#00b4a6', '#e63946', '#ffd000', '#2f6bff', '#ff3d9a', '#1b1b22', '#f1f1f1'],
   parkLocal: [9.1, 4.6], // plot-local parking spot beside the shop
 };
-// Car tuning: speed, acceleration, brakes and drift, 5 levels each (cost = price of the next level); repaint.
+// Car tuning: speed, acceleration, brakes, drift and nitro, 5 levels each (cost = price of the next level); repaint.
 export const CAR_TUNE = { max: 5, cost: [400, 800, 1500, 2500, 4000], paint: 300 };
+// Car models: better numbers cost more (speed in m/s: the hypercar with full speed tuning does 170 km/h).
+export const CAR_MODELS = [
+  { id: 'city',   price: 1800,  speed: 19,    accel: 9.5,  brake: 26, steer: 2.4 },
+  { id: 'coupe',  price: 5000,  speed: 23,    accel: 11,   brake: 28, steer: 2.5 },
+  { id: 'muscle', price: 9000,  speed: 26,    accel: 13.5, brake: 26, steer: 2.3 },
+  { id: 'sport',  price: 15000, speed: 28.5,  accel: 13,   brake: 32, steer: 2.7 },
+  { id: 'gt',     price: 24000, speed: 31,    accel: 14.5, brake: 34, steer: 2.7 },
+  { id: 'hyper',  price: 40000, speed: 33.75, accel: 17,   brake: 38, steer: 2.9 },
+];
+export const CAR_TRADE_IN = 0.5; // what your old car is worth when you buy another model
+// Nitro (Shift while driving): 5 s of extra speed, 15 s to recharge; better with each tuning level.
+export const NITRO = { boost: 1.25, perLevel: 0.05, accel: 1.6, time: 5, timePerLevel: 0.5, recharge: 15, rechargePerLevel: 1.2 };
+// Receipts: 24% tax on every sale with a receipt; without, no tax but a check can fine you.
+export const TAX = { rate: 0.24, fine: 500, maxUnprinted: 10, inspectChance: 0.55 };
+// Business experience levels: at level 10 the Luxury upgrade unlocks (many more customers, prices up to +200%).
+export const XP = { perLevel: 60, sale: 10, boss: 30, job: 20, deal: 15, demandPerLevel: 0.02 };
+export const LUXURY = { level: 10, cost: 8000, demand: 2.0, priceMax: 3.0 };
+export const DEMAND_BOOST = 1.5; // more customers everywhere
 // Stun (bats in the lobby, police tasers) and grabbing a stunned person.
 export const STUN = { seconds: 2, batRange: 2.1, batCooldown: 0.8, grabRange: 2.3, grabMax: 5, taserRange: 9, taserCooldown: 3.5 };
 

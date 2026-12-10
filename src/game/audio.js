@@ -91,6 +91,7 @@ export class Audio {
       case 'zap': for (let i = 0; i < 5; i++) this.tone(1800 + Math.random() * 900, t + i * 0.04, 0.05, { type: 'sawtooth', vol: 0.1 }); this.noise(t, 0.25, { vol: 0.25, freq: 4000, q: 0.5 }); break;
       case 'hit': this.noise(t, 0.12, { vol: 0.5, freq: 900, q: 0.8 }); this.tone(180, t, 0.12, { type: 'square', vol: 0.18, slide: -80 }); break;
       case 'swing': this.noise(t, 0.16, { vol: 0.18, freq: 1800, q: 0.4 }); break;
+      case 'nitro': this.noise(t, 0.7, { vol: 0.35, freq: 1800, q: 0.7 }); this.tone(220, t, 0.6, { type: 'sawtooth', vol: 0.08, slide: 380 }); break;
       case 'crash': this.noise(t, 0.4, { vol: 0.5, freq: 400, type: 'lowpass' }); this.tone(90, t, 0.3, { type: 'square', vol: 0.15, slide: -40 }); break;
       case 'chat': this.tone(1200, t, 0.05, { type: 'sine', vol: 0.08 }); break;
       case 'crows': for (let i = 0; i < 5; i++) this.tone(900 + Math.random() * 300, t + i * 0.18 + Math.random() * 0.1, 0.14, { type: 'sawtooth', vol: 0.07, slide: -400 }); break;

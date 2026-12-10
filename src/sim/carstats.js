@@ -1,7 +1,7 @@
-// Car performance from the tuning levels (shared by the host, the driver's client and the phone).
-import { CAR, CAR_TUNE } from '../config.js';
+// Car performance from the model and the tuning levels (shared by the host, the driver's client and the phone).
+import { CAR, CAR_TUNE, CAR_MODELS, NITRO } from '../config.js';
 
-export const TUNE_STATS = ['speed', 'accel', 'brake', 'drift'];
+export const TUNE_STATS = ['speed', 'accel', 'brake', 'drift', 'nitro'];
 
 /** Clean tuning levels: every stat 0..CAR_TUNE.max. */
 export function normTune(t) {
@@ -10,20 +10,27 @@ export function normTune(t) {
   return out;
 }
 
+export function carModel(id) { return CAR_MODELS.find((m) => m.id === id) || CAR_MODELS[0]; }
+
 /** Price of the next level of a stat that is at `level` now, or null at the top. */
 export function tuneCost(level) { return CAR_TUNE.cost[level] ?? null; }
 
-export function carStats(tune) {
-  const t = normTune(tune);
+export function carStats(tune, model = 'city') {
+  const t = normTune(tune), m = carModel(model);
   return {
-    maxSpeed: CAR.maxSpeed * (1 + 0.08 * t.speed),   // +8% top speed per level
-    accel: CAR.accel * (1 + 0.16 * t.accel),         // +16% acceleration per level
-    brake: CAR.brake * (1 + 0.15 * t.brake),         // +15% braking per level
-    steer: CAR.steer * (1 + 0.04 * t.drift),
+    maxSpeed: m.speed * (1 + 0.08 * t.speed),        // +8% top speed per level
+    accel: m.accel * (1 + 0.16 * t.accel),           // +16% acceleration per level
+    brake: m.brake * (1 + 0.15 * t.brake),           // +15% braking per level
+    steer: m.steer * (1 + 0.04 * t.drift),
+    reverse: CAR.reverse,
     driftSteer: 1.5 + 0.14 * t.drift,                // turning with the handbrake
     driftLoss: 1.6 * (1 - 0.13 * t.drift),           // speed lost per second while sliding
     driftGrip: 2.4,                                  // sideways grip with the handbrake (low: the car slides)
     grip: 12,                                        // sideways grip normally
+    nitroBoost: NITRO.boost + NITRO.perLevel * t.nitro,
+    nitroAccel: NITRO.accel,
+    nitroTime: NITRO.time + NITRO.timePerLevel * t.nitro,
+    nitroRecharge: NITRO.recharge - NITRO.rechargePerLevel * t.nitro,
   };
 }
 

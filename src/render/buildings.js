@@ -73,7 +73,17 @@ export function buildBusiness(s) {
   b.add(box(LOT.w, 0.06, LOT.d), lotColor, 0, 0.13, 0);
   b.add(box(width, 0.08, depth), floorC, 0, 0.17, cz);
   // walkway to the door
-  b.add(box(3.2, 0.07, 5.8), lvl >= 5 ? '#c1121f' : '#a8a29a', 0, 0.15, 6.0);
+  b.add(box(3.2, 0.07, 5.8), lvl >= 5 || s.luxury ? '#c1121f' : '#a8a29a', 0, 0.15, 6.0);
+  if (s.luxury) {
+    // luxury: velvet ropes along the red carpet, gold band on the facade, planters with little trees
+    for (const side of [-1, 1]) {
+      for (const z of [4.0, 6.0, 8.0]) { b.add(cyl(0.06, 0.08, 1.0, 10), '#ffc300', side * 1.9, 0.65, z); b.add(sph(0.1, 10), '#ffc300', side * 1.9, 1.18, z); }
+      b.add(box(0.06, 0.06, 4.0), '#9d0208', side * 1.9, 0.95, 6.0);
+      b.add(box(0.9, 0.7, 0.9), '#111111', side * 3.4, 0.5, 4.4);
+      b.add(sph(0.55, 10), '#2d6a4f', side * 3.4, 1.25, 4.4);
+    }
+    b.add(box(x1 - x0 + 0.5, 0.25, 0.5), '#ffc300', 0, WALL_H - 0.1, z1 + 0.05);
+  }
 
   // ---- walls
   const t = 0.4;
@@ -151,7 +161,7 @@ export function buildBusiness(s) {
   const SIGN_W = 9.2, SIGN_H = (SIGN_W * 256) / 1536;
   const sy = WALL_H + 0.62, sz = z1 + 0.4;
   const tex = signTexture(s.signLines || ['SHOP'], {
-    bg: lvl === 1 ? '#8c5a33' : accent, fg: lvl === 1 ? '#fff3d6' : null, iconName: T.icon, trim: lvl >= 5 ? '#ffc300' : null,
+    bg: s.luxury ? '#111111' : lvl === 1 ? '#8c5a33' : accent, fg: s.luxury ? '#ffd23f' : lvl === 1 ? '#fff3d6' : null, iconName: T.icon, trim: s.luxury || lvl >= 5 ? '#ffc300' : null,
   });
   b.add(rbox(SIGN_W + 0.36, SIGN_H + 0.3, 0.3, 0.08), lvl >= 5 ? '#ffc300' : '#1b1530', 0, sy, sz);
   const signMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });

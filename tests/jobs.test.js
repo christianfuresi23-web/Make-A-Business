@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { GameServer, TICK } from '../src/sim/server.js';
-import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, DELIVERY, BRANCH, FLOOR2, STUN, DEAL } from '../src/config.js';
+import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, DELIVERY, BRANCH, FLOOR2, STUN, DEAL, TAX } from '../src/config.js';
+const net = (v) => v - Math.round(v * TAX.rate); // receipts are on by default
 import { plotToWorld, BIZ } from '../src/sim/citygen.js';
 import { BAT_RACK } from '../src/sim/lobbylayout.js';
 import * as E from '../src/sim/economy.js';
@@ -118,9 +119,10 @@ describe('lobby bats', () => {
 
 describe('jail', () => {
   it('an arrest puts you in a cell in the station until your sentence is over', () => {
-    const { srv, run, pl, startDay, inboxes } = setup();
+    const { srv, run, pl, startDay, inboxes, make } = setup();
     startDay();
     const p = pl();
+    make(0, 'gym'); // a dealer would be out of the game instead
     p.wanted = 3; p.crimeDays = 3;
     srv.arrest(p);
     expect(p.scene).toBe('jail');
@@ -192,8 +194,8 @@ describe('home deliveries', () => {
     p.x = drop.x; p.z = drop.z;
     act(0, 'deliverOrder');
     expect(p.order).toBe(null);
-    expect(p.money).toBe(money + o.value);
-    expect(p.today.sales).toBe(sales + o.value);
+    expect(p.money).toBe(money + net(o.value));
+    expect(p.today.sales).toBe(sales + net(o.value));
     expect(b.reviews.at(-1).k).toBe('r.delivery');
   });
 
@@ -252,7 +254,7 @@ describe('taxi', () => {
     srv.receive('c0', { t: 'p', x: r.tx, y: 0, z: r.tz, ry: 0, a: 3, car: [r.tx, r.tz, 0, 0, 100] });
     act(0, 'taxiDrop');
     expect(b.rides.includes(r)).toBe(false);
-    expect(p.money).toBeGreaterThanOrEqual(money + r.fare);
+    expect(p.money).toBeGreaterThanOrEqual(money + net(r.fare));
     expect(p.today.sales).toBeGreaterThan(0);
   });
 
@@ -284,7 +286,7 @@ describe('mechanic', () => {
     expect(p.channel?.kind).toBe('fix');
     run(5);
     expect(b.breakdown).toBe(null);
-    expect(p.money).toBe(money + k.reward);
+    expect(p.money).toBe(money + net(k.reward));
   });
 
   it('buying a tune-up from a mechanic repairs your car', () => {
@@ -376,5 +378,70 @@ describe('branch and second floor', () => {
     expect(E.queueCapacity(b)).toBe(cap + 1);
     expect(E.attractiveness(b, srv.day)).toBeGreaterThan(attr);
     expect(E.upcomingBills(b).floor).toBe(FLOOR2.bills);
+  });
+});
+
+describe('receipts, taxes and tax checks', () => {
+  it('a sale with a receipt pays 24% tax; without, nothing, but the sale is counted', () => {
+    const { srv, pl, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    const b = make(0, 'gym');
+    const n = srv.addNpc('cust', 0);
+    b.queue.push(n.id);
+    srv.serve(b, n, 'kind');
+    const gross = E.unitPrice(b);
+    expect(b.register).toBe(net(gross));
+    expect(p.today.taxes).toBe(Math.round(gross * TAX.rate));
+    srv.receive('c0', { t: 'a', k: 'receipts', on: false });
+    const n2 = srv.addNpc('cust', 0);
+    b.queue.push(n2.id);
+    srv.serve(b, n2, 'kind');
+    expect(b.register).toBe(net(gross) + gross);
+    expect(b.unprinted).toBe(1);
+  });
+
+  it('a tax check with more than 10 sales without receipt costs a fine', () => {
+    const { srv, pl, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    const b = make(0, 'gym');
+    b.unprinted = 11;
+    b.inspectAt = srv.clock;
+    const money = p.money;
+    srv.tick(TICK);
+    expect(p.money).toBe(money - TAX.fine);
+    b.unprinted = 10;
+    b.inspectAt = srv.clock;
+    srv.tick(TICK);
+    expect(p.money).toBe(money - TAX.fine);
+  });
+});
+
+describe('business levels and luxury', () => {
+  it('sales give experience; at level 10 the luxury upgrade brings customers and higher prices', () => {
+    const { srv, pl, act, startDay, make } = setup();
+    startDay();
+    const p = pl();
+    const b = make(0, 'gym');
+    p.money = 50000;
+    act(0, 'luxury');
+    expect(b.luxury).toBeFalsy();
+    act(0, 'price', { m: 3 });
+    expect(b.priceMult).toBe(2);
+    while (E.xpLevel(b.xp).level < 10) srv.addXp(b, 50);
+    const attr = E.attractiveness(b, srv.day);
+    act(0, 'luxury');
+    expect(b.luxury).toBe(true);
+    expect(E.attractiveness(b, srv.day)).toBeGreaterThan(attr * 1.9);
+    act(0, 'price', { m: 3 });
+    expect(b.priceMult).toBe(3);
+    // luxury customers do not mind paying double
+    expect(E.reviewStars({ kindness: 5, priceMult: 2, quality: 4, venue: 4, luxury: true }, () => 0.5)).toBe(5);
+  });
+
+  it('a kind answer at a fair price is a 5-star review even in a simple shop', () => {
+    expect(E.reviewStars({ kindness: 5, priceMult: 1, quality: 3, venue: 2.4 }, () => 0.5)).toBe(5);
+    expect(E.reviewStars({ kindness: 3, priceMult: 1, quality: 3, venue: 2.4 }, () => 0.5)).toBe(4);
   });
 });

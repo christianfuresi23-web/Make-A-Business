@@ -1,7 +1,7 @@
 // v0.3 jobs on the host: home deliveries (and the courier), taxi rides, broken-down cars for mechanics,
 // street buyers for dealers, branches bought with a contract and the second floor.
 // Mixed into GameServer (see the bottom of server.js); `this` is the server.
-import { BUSINESS_TYPES, DELIVERY, TAXI, MECH, DEAL, BRANCH, FLOOR2, CAR } from '../config.js';
+import { BUSINESS_TYPES, DELIVERY, TAXI, MECH, DEAL, BRANCH, FLOOR2, CAR, TAX, XP, DAY_START_MIN, DAY_END_MIN } from '../config.js';
 import * as E from './economy.js';
 import { plotToWorld, BIZ, nearestNode } from './citygen.js';
 import { dist, clamp } from '../util.js';
@@ -15,6 +15,26 @@ export const JobsMixin = {
     this.updateTaxi(dt);
     this.updateBreakdowns(dt);
     this.updateDeals(dt);
+    this.updateInspections();
+  },
+
+  /** Tax checks: on some days an inspector comes; more than 10 sales without a receipt = a fine. */
+  updateInspections() {
+    for (const b of this.biz.values()) {
+      if (b.branchOf || b.inspectAt == null || this.clock < b.inspectAt) continue;
+      b.inspectAt = null;
+      const owner = this.players.get(b.ownerId);
+      if (!owner || owner.bot || !E.isOpen(b, this.day)) continue;
+      if ((b.unprinted || 0) > TAX.maxUnprinted) {
+        const paid = Math.min(TAX.fine, Math.max(0, owner.money));
+        owner.money -= paid;
+        owner.debt = (owner.debt || 0) + (TAX.fine - paid);
+        owner.today.fines = (owner.today.fines || 0) + TAX.fine;
+        this.toast(owner, 'toast.taxFine', { n: b.unprinted, v: TAX.fine }, 'bad');
+        this.sfx(owner, 'siren');
+      } else this.toast(owner, 'toast.taxOk', {}, 'good');
+      owner.meDirty = true;
+    }
   },
 
   /** Clears everything that only lives during a day. */
@@ -23,6 +43,8 @@ export const JobsMixin = {
       b.orders = []; b.orderN = 0; b.orderT = null; b.courierBusy = null;
       b.rides = []; b.callT = null;
       b.breakdown = null; b.bdT = null;
+      b.unprinted = 0;
+      b.inspectAt = !b.branchOf && this.rng.chance(TAX.inspectChance) ? DAY_START_MIN + this.rng.float(0.25, 0.95) * (DAY_END_MIN - DAY_START_MIN) : null;
     }
     for (const p of this.players.values()) {
       p.order = null; p.deals = []; p.dealT = null;
@@ -99,9 +121,8 @@ export const JobsMixin = {
             owner.meDirty = true; this.stateDirty = true;
           }
           if (o.state === 'out' && this.time >= o.back) {
-            const v = Math.round(o.value * DELIVERY.courierCut);
+            const v = this.sale(b, Math.round(o.value * DELIVERY.courierCut), XP.job);
             b.register += v;
-            owner.today.sales += v;
             this.addReview(b, this.rng.chance(0.7) ? 5 : 4, 'r.delivery');
             b.orders = b.orders.filter((x) => x !== o);
             b.courierBusy = null;
@@ -150,9 +171,8 @@ export const JobsMixin = {
     if (!o) { p.order = null; return; }
     const drop = this.city.drops.find((d) => d.id === o.drop);
     if (!drop || dist(p.x, p.z, drop.x, drop.z) > 7) { this.toast(p, 'toast.tooFar', {}, 'bad'); return; }
-    const v = o.value;
+    const v = this.sale(b, o.value, XP.job);
     p.money += v;
-    p.today.sales += v;
     p.today.served++;
     this.addReview(b, this.time - o.at < DELIVERY.time * 0.6 ? 5 : 4, 'r.delivery');
     b.orders = b.orders.filter((x) => x !== o);
@@ -257,8 +277,8 @@ export const JobsMixin = {
     let fare = r.fare;
     if (fast) fare = Math.round(fare * 1.2);
     if (car.hp < 50) fare = Math.round(fare * 0.8);
+    fare = this.sale(b, fare, XP.job);
     p.money += fare;
-    p.today.sales += fare;
     const stars = clamp((fast ? 5 : 4) - (car.hp < 50 ? 1 : 0) - (r.tone === 'rude' ? 1 : 0), 1, 5);
     this.addReview(b, stars, stars >= 4 ? 'r.taxi' : `r.${stars}`);
     b.rides = b.rides.filter((x) => x !== r);
@@ -319,12 +339,12 @@ export const JobsMixin = {
     const b = this.bizOf(p);
     const k = b?.breakdown;
     if (!k) return;
-    p.money += k.reward;
-    p.today.sales += k.reward;
+    const got = this.sale(b, k.reward, XP.job);
+    p.money += got;
     p.today.served++;
     this.addReview(b, 5, 'r.fixed');
     this.endBreakdown(b);
-    this.toast(p, 'toast.fixed', { v: k.reward }, 'good');
+    this.toast(p, 'toast.fixed', { v: got }, 'good');
     this.sfx(p, 'cash');
     p.meDirty = true;
   },
@@ -380,6 +400,8 @@ export const JobsMixin = {
     p.deals = p.deals.filter((x) => x !== d);
     p.money += d.reward;
     p.today.crime += d.reward;
+    const db = this.bizOf(p);
+    if (db) this.addXp(db, XP.deal);
     if (p.wanted > 0) p.loot += d.reward;
     n.job = null;
     this.npcToStreet(n);
@@ -432,6 +454,7 @@ export const JobsMixin = {
       if (!main) { this.kickQueue(br); this.biz.delete(br.id); this.stateDirty = true; continue; }
       br.ownerOnline = main.ownerOnline; br.pausedUntil = main.pausedUntil; br.priceMult = main.priceMult;
       br.reviews = main.reviews; br.boosts = main.boosts; br.type = main.type; br.ownerId = main.ownerId;
+      br.xp = main.xp; br.luxury = main.luxury; br.receipts = main.receipts;
     }
   },
 

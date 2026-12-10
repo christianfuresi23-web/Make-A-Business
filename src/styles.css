@@ -368,3 +368,11 @@ body > .loading { z-index: 50; }
 .tune-dots { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 4px; }
 .tune-dots i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; }
 .tune-dots i.on { background: #2ec27e; }
+.tune-row.pick { background: #fff5c2; border-radius: 10px; }
+.nitro { display: flex; align-items: center; gap: 8px; background: rgba(27,21,48,0.85); color: #fff; padding: 6px 12px; border-radius: 14px; font-weight: 900; }
+.nitro .nbar { width: 160px; height: 12px; border-radius: 8px; background: #3d405b; overflow: hidden; }
+.nitro .nbar i { display: block; height: 100%; background: #8d99ae; }
+.nitro.ready .nbar i { background: #2ec27e; }
+.nitro.on .nbar i { background: #4cc9f0; box-shadow: 0 0 10px #4cc9f0; }
+.lvl { font-weight: 900; color: #7b2ff7; }
+.nitro kbd { color: #1b1530; }

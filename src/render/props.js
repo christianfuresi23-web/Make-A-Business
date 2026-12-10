@@ -261,7 +261,8 @@ export function makeCar(color = null, opts = {}) {
     sign.position.set(0, 1.4, -0.05);
     g.add(sign);
   }
-  if (opts.tune) addCarMods(g, opts.tune);
+  const kit = opts.model && !opts.police && !opts.taxi ? addModelKit(g, opts.model) : {};
+  if (opts.tune) addCarMods(g, opts.tune, kit.wing);
   const wheels = [];
   if (dynamic) {
     for (const x of [-0.84, 0.84]) for (const z of [-1.38, 1.38]) {
@@ -274,6 +275,8 @@ export function makeCar(color = null, opts = {}) {
   g.userData.wheels = wheels;
   g.userData.paint = paint;
   g.name = opts.police ? 'policeCar' : 'car';
+  const shape = MODEL_SHAPE[opts.model];
+  if (shape && !opts.police && !opts.taxi) g.scale.set(...shape);
   return g;
 }
 
@@ -294,11 +297,43 @@ function underglowTexture() {
 }
 
 /** Visible tuning: spoiler (speed), exhausts and bonnet scoop (acceleration), front splitter (brakes), neon underglow (drift). */
-function addCarMods(g, t) {
+// width, height, length of each model compared with the city car
+const MODEL_SHAPE = { coupe: [1.0, 0.95, 0.92], muscle: [1.06, 1.0, 1.08], sport: [1.04, 0.9, 1.0], gt: [1.06, 0.88, 1.1], hyper: [1.12, 0.8, 1.08] };
+
+/** Parts that come with a model: stripes and scoop (muscle), wings, ducktail, side skirts and intakes. */
+function addModelKit(g, model) {
+  const carbon = new THREE.MeshStandardMaterial({ color: '#1b1b22', roughness: 0.35, metalness: 0.4 });
+  const white = new THREE.MeshStandardMaterial({ color: '#f8f9fa', roughness: 0.3 });
+  const add = (geometry, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geometry, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
+  const out = { wing: false };
+  if (model === 'coupe') add(geo('lip', () => new THREE.BoxGeometry(1.5, 0.05, 0.2)), carbon, 0, 0.9, -1.98, 0.15);
+  if (model === 'muscle') {
+    for (const x of [-0.18, 0.18]) {
+      add(geo('stripeHood', () => new THREE.BoxGeometry(0.14, 0.02, 1.3)), white, x, 0.87, 1.45, 0.06);
+      add(geo('stripeRoof', () => new THREE.BoxGeometry(0.14, 0.02, 1.1)), white, x, 1.275, -0.2);
+      add(geo('stripeTrunk', () => new THREE.BoxGeometry(0.14, 0.02, 0.7)), white, x, 0.87, -1.6);
+    }
+    add(geo('scoopBig', () => new RoundedBoxGeometry(0.6, 0.18, 0.7, 2, 0.05)), carbon, 0, 0.93, 1.1);
+  }
+  if (model === 'sport' || model === 'hyper') {
+    const big = model === 'hyper';
+    for (const x of [-0.6, 0.6]) add(geo('kitPost', () => new THREE.BoxGeometry(0.06, 0.36, 0.14)), carbon, x, 1.0, -1.86);
+    add(geo(big ? 'kitWingBig' : 'kitWing', () => new RoundedBoxGeometry(big ? 2.0 : 1.75, 0.06, big ? 0.55 : 0.4, 2, 0.02)), carbon, 0, 1.2, -1.94, -0.12);
+    out.wing = true;
+  }
+  if (model === 'gt') add(geo('ducktail', () => new THREE.BoxGeometry(1.6, 0.08, 0.3)), carbon, 0, 0.92, -2.0, 0.35);
+  if (model === 'gt' || model === 'hyper') {
+    for (const x of [-0.93, 0.93]) add(geo('skirt', () => new THREE.BoxGeometry(0.06, 0.12, 2.2)), carbon, x, 0.32, 0);
+  }
+  if (model === 'hyper') for (const x of [-0.92, 0.92]) add(geo('intake', () => new THREE.BoxGeometry(0.05, 0.22, 0.6)), carbon, x, 0.62, -0.95);
+  return out;
+}
+
+function addCarMods(g, t, hasWing = false) {
   const carbon = new THREE.MeshStandardMaterial({ color: '#1b1b22', roughness: 0.35, metalness: 0.4 });
   const chrome = new THREE.MeshStandardMaterial({ color: '#d9dee5', roughness: 0.15, metalness: 1 });
   const add = (geometry, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geometry, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
-  if ((t.speed || 0) >= 2) {
+  if ((t.speed || 0) >= 2 && !hasWing) {
     const big = t.speed >= 5;
     for (const x of [-0.55, 0.55]) add(geo('wingPost', () => new THREE.BoxGeometry(0.06, 0.3, 0.12)), carbon, x, 0.98, -1.86);
     add(geo(big ? 'wingBig' : 'wing', () => new RoundedBoxGeometry(big ? 1.95 : 1.7, 0.06, big ? 0.5 : 0.38, 2, 0.02)), carbon, 0, 1.15, -1.92, -0.12);

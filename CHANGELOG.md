@@ -1,5 +1,15 @@
 # Novità
 
+## v0.4.0
+
+- Concessionario nell'app Garage: 6 auto (Utilitaria, Coupé, Muscle car, Sportiva, Gran Turismo, Hypercar), più care quanto più sono veloci; la vecchia vale il 50% in permuta e le modifiche passano sulla nuova. L'Hypercar con la velocità al massimo arriva a 170 km/h
+- Nitro: premi Shift in auto per 5 secondi di spinta, poi 15 secondi di ricarica; si potenzia come le altre statistiche (più velocità, più durata, ricarica più breve)
+- La polizia in auto va più forte da 3 stelle
+- Scontrini (app Prezzi): con lo scontrino paghi il 24% di tasse su ogni vendita; senza non paghi, ma se arriva un controllo fiscale e nella giornata hai più di 10 vendite senza scontrino, multa di $500
+- Livelli dell'attività: vendendo guadagni esperienza; ogni livello porta un po' più di clienti. A livello 10 sblocchi il Luxury: molti più clienti e prezzi fino a +200%
+- Più clienti nei negozi, e ancora di più con le recensioni alte; due posti in più nella fila
+- Recensioni più giuste: se rispondi gentile, a un prezzo onesto e senza far aspettare, arrivano le 5 stelle
+
 ## v0.3.1
 
 - Tuning delle auto dall'app Garage: velocità, accelerazione, freni e derapata, 5 livelli ciascuno ($400, $800, $1.500, $2.500, $4.000). L'app mostra i valori veri (velocità massima in km/h, 0-50 km/h, spazio di frenata da 60 km/h, controllo in derapata) e la velocità delle auto della polizia, così sai quando puoi seminarle

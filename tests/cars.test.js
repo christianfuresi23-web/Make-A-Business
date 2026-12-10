@@ -1,11 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { GameServer, TICK } from '../src/sim/server.js';
-import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, CAR_TUNE } from '../src/config.js';
+import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, CAR_TUNE, CAR_MODELS, CAR_TRADE_IN } from '../src/config.js';
 import { carStats, tuneCost, zeroTo50, brakeFrom60, kmh } from '../src/sim/carstats.js';
 import { VehicleController } from '../src/game/vehicle.js';
 
 function setup() {
   const srv = new GameServer({ seed: 3, dayLength: 400 });
+  // a taxi driver would get the taxi instead of their own car
+  const assign = srv.assignBusiness.bind(srv);
+  srv.assignBusiness = (p) => { const b = assign(p); if (b) b.type = 'gym'; return b; };
   srv.connect('c0', () => {}, { host: true });
   srv.receive('c0', { t: 'hello', v: NET_VERSION, profile: { id: 'prof-0', name: 'P0' } });
   const p = [...srv.players.values()][0];
@@ -42,8 +45,8 @@ describe('car tuning', () => {
     expect(p.car.tune.speed).toBe(CAR_TUNE.max);
     expect(p.money).toBe(after - CAR_TUNE.cost.reduce((s, c) => s + c, 0));
     act('tuneCar', { stat: 'drift' });
-    act('tuneCar', { stat: 'nitro' }); // not a stat
-    expect(p.car.tune).toEqual({ speed: 5, accel: 0, brake: 0, drift: 1 });
+    act('tuneCar', { stat: 'turbo' }); // not a stat
+    expect(p.car.tune).toEqual({ speed: 5, accel: 0, brake: 0, drift: 1, nitro: 0 });
     expect(srv.meState(p).carTune.speed).toBe(5);
     expect(srv.publicState().cars[0].tune.speed).toBe(5);
     // saved and loaded with the player
@@ -102,5 +105,53 @@ describe('car physics', () => {
     const stock = drive(carStats({}), ['KeyS'], 0.4, 16).car.v;
     const tuned = drive(carStats({ brake: 5 }), ['KeyS'], 0.4, 16).car.v;
     expect(tuned).toBeLessThan(stock);
+  });
+});
+
+describe('car models and nitro', () => {
+  it('six models, dearer when faster; the best one tuned does 170 km/h', () => {
+    for (let i = 1; i < CAR_MODELS.length; i++) {
+      expect(CAR_MODELS[i].price).toBeGreaterThan(CAR_MODELS[i - 1].price);
+      expect(carStats({}, CAR_MODELS[i].id).maxSpeed).toBeGreaterThan(carStats({}, CAR_MODELS[i - 1].id).maxSpeed);
+    }
+    expect(CAR_MODELS.length).toBe(6);
+    expect(kmh(carStats({ speed: 5 }, 'hyper').maxSpeed)).toBe(170);
+  });
+
+  it('a new model trades the old one in and keeps the tuning parts', () => {
+    const { p, act } = setup();
+    p.money = 100000;
+    act('buyCar', { model: 'city', color: CAR.colors[0] });
+    act('tuneCar', { stat: 'nitro' });
+    const m = p.money;
+    act('buyCar', { model: 'gt' });
+    expect(p.car.model).toBe('gt');
+    expect(p.car.tune.nitro).toBe(1);
+    expect(p.money).toBe(m - (CAR_MODELS.find((x) => x.id === 'gt').price - Math.round(CAR_MODELS[0].price * CAR_TRADE_IN)));
+  });
+
+  it('nitro: a burst of speed for a few seconds, then it has to recharge', () => {
+    const s = carStats({});
+    const input = { held: new Set(['KeyW']), pressed: new Set(), isDown(k) { return this.held.has(k); }, wasPressed(k) { return this.pressed.has(k); } };
+    const car = new VehicleController(input, null);
+    car.enter({ id: 'x', x: 0, z: 0, ry: 0, hp: 100 });
+    car.stats = s;
+    for (let i = 0; i < 600; i++) car.update(1 / 60, () => []);
+    const cruise = car.v;
+    input.pressed.add('ShiftLeft');
+    car.update(1 / 60, () => []);
+    input.pressed.clear();
+    expect(car.nitroOn).toBe(true);
+    for (let i = 0; i < 4 * 60; i++) car.update(1 / 60, () => []);
+    expect(car.v).toBeGreaterThan(cruise * 1.15);
+    for (let i = 0; i < 2 * 60; i++) car.update(1 / 60, () => []);
+    expect(car.nitroOn).toBe(false);
+    // recharging: pressing Shift does nothing
+    input.pressed.add('ShiftLeft');
+    car.update(1 / 60, () => []);
+    input.pressed.clear();
+    expect(car.nitroOn).toBe(false);
+    for (let i = 0; i < s.nitroRecharge * 60; i++) car.update(1 / 60, () => []);
+    expect(car.nitroReady).toBe(true);
   });
 });

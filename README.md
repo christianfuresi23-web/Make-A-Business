@@ -29,7 +29,8 @@ I salvataggi restano sul tuo PC (cartella `%APPDATA%\Make A Business`).
 | **W A S D** | Muoversi |
 | **Mouse** | Guardarsi intorno (clic sulla finestra per catturare il mouse) |
 | **Shift** | Correre |
-| **Spazio** | Saltare (in auto: freno a mano) |
+| **Spazio** | Saltare (in auto: freno a mano e derapata) |
+| **Shift** (in auto) | Nitro |
 | **E** | Interagire (rispondere ai clienti, armadio, distributore, mazze, salire e scendere dall'auto; tieni premuto per rapinare, borseggiare, hackerare, riparare, afferrare un amico stordito) |
 | **F** | Azione secondaria (versare l'incasso in banca, comprare da un altro giocatore; in auto: far salire e scendere i clienti del taxi, consegnare) |
 | **Clic sinistro** | Colpire con la mazza (in lobby) |
@@ -94,7 +95,11 @@ Il salvataggio della partita multigiocatore resta a chi ospita.
 ### Auto, consegne, filiale e secondo piano
 
 - **Auto:** si compra dall'app **Garage** del telefono ($1.800) ed è parcheggiata accanto al negozio ogni mattina. Gli urti la rovinano: il carro attrezzi la ripara ovunque ($250), un meccanico costa meno.
-- **Tuning:** sempre dal Garage migliori **velocità**, **accelerazione**, **freni** e **derapata** (5 livelli ciascuno, da $400 a $4.000). Le auto della polizia vanno a 68 km/h: un'auto truccata arriva a 96 km/h. Le modifiche si vedono (alettone, scarichi, presa d'aria, splitter, neon) e puoi anche riverniciarla ($300). Col freno a mano l'auto derapa.
+- **Concessionario:** 6 auto, dall'Utilitaria ($1.800) all'Hypercar ($40.000); la vecchia vale il 50% in permuta e le modifiche passano sulla nuova.
+- **Tuning:** sempre dal Garage migliori **velocità**, **accelerazione**, **freni**, **derapata** e **nitro** (5 livelli ciascuno, da $400 a $4.000). L'Hypercar con la velocità al massimo arriva a **170 km/h**; la polizia in auto va a 68 km/h (90 km/h da 3 stelle). Le modifiche si vedono (alettone, scarichi, presa d'aria, splitter, neon) e puoi riverniciarla ($300). Col freno a mano l'auto derapa.
+- **Nitro:** in auto premi **Shift** per 5 secondi di spinta; poi si ricarica in 15 secondi (meglio coi potenziamenti).
+- **Scontrini:** dall'app Prezzi scegli se farli. Con lo scontrino paghi il 24% di tasse su ogni vendita; senza, niente tasse, ma a un controllo fiscale con più di 10 vendite senza scontrino nella giornata la multa è di $500.
+- **Livelli e Luxury:** vendendo l'attività guadagna esperienza e sale di livello (un po' più di clienti a ogni livello). A **livello 10** puoi passare al **Luxury** (app Edificio): molti più clienti e prezzi fino a +200%.
 - **Consegne a domicilio:** durante il giorno arrivano ordini (app **Ordini**). Prendili alla cassa (E) e portali all'indirizzo sulla mappa. Il **fattorino** (app Staff) fa da solo le consegne legali; i lavoretti extra li consegni tu.
 - **Filiale:** dall'app **Immobili** firmi un contratto per un secondo edificio libero ($4.000). Ha la sua fila di clienti e un commesso, ma ogni 5 giorni paghi affitto e stipendio in più.
 - **Secondo piano:** dall'app Edificio (serve il livello 2): +1 posto in fila, più clienti, un locale più bello e +$150 di spese ogni 5 giorni. Ci sali dalla scala esterna.

@@ -37,6 +37,7 @@ const ease3 = (k) => 1 - Math.pow(1 - k, 3);
 const easeIn = (k) => k * k;
 const tmpV = new THREE.Vector3();
 const SMOKE_GEO = new THREE.SphereGeometry(0.5, 8, 6);
+const FLAME_GEO = (() => { const g = new THREE.ConeGeometry(0.16, 0.9, 10); g.rotateX(-Math.PI / 2); g.scale(3.2, 1, 1); return g; })();
 
 function hashStr(s) { let x = 7; for (const ch of String(s)) x = (x * 31 + ch.charCodeAt(0)) | 0; return Math.abs(x); }
 const ease = (k) => 1 - (1 - k) * (1 - k);
@@ -379,11 +380,11 @@ export class GameClient {
     const ids = new Set();
     for (const c of st.cars || []) {
       ids.add(c.id);
-      const sig = JSON.stringify([c.color, c.kind, c.tune]);
+      const sig = JSON.stringify([c.color, c.kind, c.tune, c.model]);
       const old = this.carMeshes.get(c.id);
       if (old && old.sig === sig) continue;
       // new car, or a new paint job / new parts: rebuild the mesh where the old one was
-      const mesh = makeCar(c.color, { taxi: c.kind === 'taxi', wheels: 'dynamic', iridescent: false, tune: c.tune });
+      const mesh = makeCar(c.color, { taxi: c.kind === 'taxi', wheels: 'dynamic', iridescent: false, tune: c.tune, model: c.kind === 'taxi' ? 'city' : c.model });
       mesh.visible = !!old?.placed;
       this.cityView.root.add(mesh);
       if (old) { old.mesh.removeFromParent(); old.mesh = mesh; old.sig = sig; continue; }
@@ -970,8 +971,9 @@ export class GameClient {
     const frozen = this.anyUiOpen() || (this.mine?.stun || 0) > 0;
     const before = v.hp;
     v.boost = (this.mine?.buffs?.tuneup || 0) >= (this.state?.day || 0) ? 1.1 : 1;
-    v.stats = carStats(this.mine?.carTune);
+    v.stats = carStats(this.mine?.carTune, this.mine?.carModel);
     v.update(dt, (x, z, r) => this.cityColliders(x, z, r), frozen);
+    if (v.nitroStarted) { v.nitroStarted = false; this.audio.play('nitro'); }
     if (v.crash > 6) this.audio.play('crash');
     if (before > 0 && v.hp <= 0) this.toast(t('toast.carBroken'), 'bad');
     ctrl.pos.set(v.x, 0.12, v.z);
@@ -1056,6 +1058,18 @@ export class GameClient {
         w.rotation.x += spin;
         if (i % 2 === 1) w.rotation.y = mine ? this.vehicle.steerVis * 0.45 : 0; // front wheels steer
       });
+      // nitro flames from the exhausts
+      if (mine || c.mesh.userData.flame) {
+        let fl = c.mesh.userData.flame;
+        if (!fl && mine) {
+          fl = new THREE.Mesh(FLAME_GEO, new THREE.MeshBasicMaterial({ color: '#5ad1ff', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+          fl.position.set(0, 0.33, -2.55);
+          c.mesh.add(fl);
+          c.mesh.userData.flame = fl;
+        }
+        fl.visible = mine && this.vehicle.nitroOn;
+        if (fl.visible) fl.scale.set(1, 1, 0.8 + Math.random() * 0.6);
+      }
       // tyre smoke while drifting
       if (mine && Math.abs(this.vehicle.lat) > 3.2) {
         c.driftT = (c.driftT || 0) - dt;
