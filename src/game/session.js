@@ -11,7 +11,7 @@ const REJECT_KEYS = { full: 'join.full', version: 'join.version', dup: 'net.dup'
 
 /** Hosts a game in a save slot. Resolves { session } or { error }. */
 export async function hostGame(app, { slot, save }) {
-  const saveName = save?.meta?.name || `${app.profile.name || 'Player'} · ${new Date().toLocaleDateString()}`;
+  const saveName = save?.meta?.name || `${app.profile.name || 'Player'}, ${new Date().toLocaleDateString()}`;
   // ?daylen=60 shortens the day (handy for testing the whole day/summary loop)
   const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
   const dayLength = +q.get('daylen') || undefined;

@@ -16,10 +16,10 @@ const GLYPHS = {
 };
 
 const TILES = {
-  bank: ['#43d17a', '#1f9d52'], building: ['#ffb347', '#f07b10'], staff: ['#5aa9ff', '#2d6cdf'],
-  reviews: ['#ffd54a', '#ff9f0a'], prices: ['#ff6f91', '#e0306a'], map: ['#5fd4b7', '#1a9f8a'],
-  jobs: ['#59606e', '#2b2f38'], bag: ['#c98b5a', '#8f5a32'], city: ['#8d7bff', '#5a40e0'],
-  garage: ['#ff5f57', '#d1261d'], orders: ['#4cc4f0', '#1786c7'], realestate: ['#b38bff', '#7b4dff'],
+  bank: ['#46b277', '#26804f'], building: ['#eaa458', '#c76f22'], staff: ['#5b97d6', '#2f62a8'],
+  reviews: ['#f0c457', '#d7901e'], prices: ['#e2738b', '#b8435f'], map: ['#5bbca5', '#23806f'],
+  jobs: ['#59606e', '#2b2f38'], bag: ['#c98b5a', '#8f5a32'], city: ['#8b80cf', '#5a4fa3'],
+  garage: ['#e36a5f', '#b23a30'], orders: ['#51acd6', '#21709f'], realestate: ['#a58bd6', '#6c55ad'],
   dark: ['#3b3547', '#0c0a10'],
 };
 

@@ -42,18 +42,18 @@ export function jobMarkers(c) {
   if (!me || !c.city) return out;
   if (me.contract?.big) {
     const s = me.contract.hacked ? dropOf(c, me.contract.drop) : houseFront(c, me.contract.house);
-    if (s) out.push({ x: s.x, z: s.z, icon: me.contract.hacked ? 'package' : 'loot', color: '#ef476f', r: 14 });
+    if (s) out.push({ x: s.x, z: s.z, icon: me.contract.hacked ? 'package' : 'loot', color: '#c03a30', r: 14 });
   }
   if (me.order) {
     const o = (me.orders || []).find((x) => x.id === me.order);
     const d = o && dropOf(c, o.drop);
-    if (d) out.push({ x: d.x, z: d.z, icon: 'courier', color: '#39ff6a', r: 13 });
+    if (d) out.push({ x: d.x, z: d.z, icon: 'courier', color: '#5cc287', r: 13 });
   }
   for (const r of me.rides || []) {
-    out.push(r.state === 'aboard' ? { x: r.tx, z: r.tz, icon: 'taxi', color: '#ffcc00', r: 13 } : { x: r.x, z: r.z, icon: 'passenger', color: '#ffcc00', r: 11 });
+    out.push(r.state === 'aboard' ? { x: r.tx, z: r.tz, icon: 'taxi', color: '#e9c03a', r: 13 } : { x: r.x, z: r.z, icon: 'passenger', color: '#e9c03a', r: 11 });
   }
-  if (me.breakdown) out.push({ x: me.breakdown.x, z: me.breakdown.z, icon: 'wrench', color: '#ff9f1c', r: 12 });
-  for (const d of me.deals || []) out.push({ x: d.x, z: d.z, icon: 'dealer', color: '#c77dff', r: 11 });
+  if (me.breakdown) out.push({ x: me.breakdown.x, z: me.breakdown.z, icon: 'wrench', color: '#d9822b', r: 12 });
+  for (const d of me.deals || []) out.push({ x: d.x, z: d.z, icon: 'dealer', color: '#8a6cc4', r: 11 });
   return out;
 }
 

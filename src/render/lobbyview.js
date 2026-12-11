@@ -12,7 +12,8 @@ import { iconImage } from '../ui/icons.js';
 import { t } from '../i18n.js';
 
 const W = LOBBY.w / 2, D = LOBBY.d / 2, H = LOBBY.h;
-const FONT = '"Archivo Variable", "Arial Black", sans-serif';
+const FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
+const PAINT = '#d9b44a'; // floor-marking yellow, as on the parking lines
 
 // ------------------------------------------------------------------ procedural textures
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
@@ -125,13 +126,19 @@ function rugTexture() {
 function logoTexture() {
   const [c, g] = canvas(1024, 1024);
   g.translate(512, 512);
-  g.fillStyle = 'rgba(255,210,63,0.92)'; g.beginPath(); g.arc(0, 0, 480, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#1b1530'; g.beginPath(); g.arc(0, 0, 440, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = 'rgba(255,210,63,0.9)'; g.lineWidth = 10; g.beginPath(); g.arc(0, 0, 400, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = '#ffd23f'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `900 semi-condensed 210px ${FONT}`; g.fillText('M.A.B.', 0, -40);
-  g.font = `900 semi-condensed 76px ${FONT}`; g.fillStyle = '#ff5d8f'; g.fillText('MAKE A BUSINESS', 0, 140);
-  g.font = '700 46px "Archivo Variable", sans-serif'; g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillText('HEADQUARTERS', 0, 230);
+  g.fillStyle = 'rgba(28,32,37,0.9)'; g.beginPath(); g.arc(0, 0, 470, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = PAINT; g.lineWidth = 16; g.beginPath(); g.arc(0, 0, 440, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 408, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = PAINT; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `600 250px ${FONT}`; g.fillText('M.A.B.', 0, -40);
+  g.letterSpacing = '10px'; g.font = `600 62px ${FONT}`; g.fillText('MAKE A BUSINESS', 5, 136);
+  g.letterSpacing = '8px'; g.font = `500 40px ${FONT}`; g.globalAlpha = 0.75; g.fillText('HEADQUARTERS', 4, 214);
+  g.globalAlpha = 1; g.letterSpacing = '0px';
+  // worn by tyres and boots
+  const r = rand(4);
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 14000; i++) { g.fillStyle = `rgba(0,0,0,${0.15 + r() * 0.55})`; g.fillRect(r() * 1024 - 512, r() * 1024 - 512, 1 + r() * 3, 1 + r() * 2); }
+  g.globalCompositeOperation = 'source-over';
   return tex(c);
 }
 
@@ -151,16 +158,62 @@ function pegboardTexture() {
   return tex(c);
 }
 
-function posterTexture(title, sub, bg, fg, accent) {
+/** Wall posters: a skyline print, a sales chart pinned up, a city map with a pin. */
+function posterTexture(kind) {
   const [c, g] = canvas(512, 720);
-  g.fillStyle = bg; g.fillRect(0, 0, 512, 720);
-  g.fillStyle = accent;
-  for (let i = 0; i < 9; i++) { g.save(); g.translate(256, 300); g.rotate((i / 9) * Math.PI * 2); g.fillRect(-14, 0, 28, 400); g.restore(); }
-  g.fillStyle = fg; g.beginPath(); g.arc(256, 300, 120, 0, Math.PI * 2); g.fill();
-  g.fillStyle = bg; g.font = `900 semi-condensed 120px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', 256, 308);
-  g.fillStyle = fg; g.font = `900 semi-condensed 74px ${FONT}`;
-  g.fillText(title, 256, 540);
-  g.font = '700 34px "Archivo Variable", sans-serif'; g.fillText(sub, 256, 615);
+  const r = rand(kind.length * 7 + 3);
+  if (kind === 'skyline') {
+    g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 512, 720);
+    const x0 = 34, y0 = 34, w = 444, hh = 560;
+    const sky = g.createLinearGradient(0, y0, 0, y0 + hh);
+    sky.addColorStop(0, '#d98b62'); sky.addColorStop(0.55, '#efc497'); sky.addColorStop(1, '#f3dfc4');
+    g.fillStyle = sky; g.fillRect(x0, y0, w, hh);
+    g.fillStyle = '#f8ecd6'; g.beginPath(); g.arc(320, 330, 70, 0, Math.PI * 2); g.fill();
+    for (const [col, base, hmin, hmax, lit] of [['#a5847c', 470, 90, 230, 0], ['#5b5560', 560, 60, 260, 0.35], ['#34323b', y0 + hh, 40, 170, 0.5]]) {
+      let x = x0;
+      while (x < x0 + w) {
+        const bw = 26 + r() * 52, bh = hmin + r() * (hmax - hmin);
+        g.fillStyle = col; g.fillRect(x, base - bh, Math.min(bw, x0 + w - x), y0 + hh - base + bh);
+        if (lit) {
+          g.fillStyle = 'rgba(255,214,150,0.8)';
+          for (let wy = base - bh + 10; wy < base - 8; wy += 16) for (let wx = x + 6; wx < x + bw - 8; wx += 12) if (r() < lit * 0.5) g.fillRect(wx, wy, 5, 7);
+          g.fillStyle = col;
+        }
+        x += bw + 2;
+      }
+    }
+    g.fillStyle = '#2c2a30'; g.font = `600 52px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.letterSpacing = '6px'; g.fillText('DOWNTOWN', 259, 650); g.letterSpacing = '0px';
+  } else if (kind === 'chart') {
+    g.fillStyle = '#f2efe6'; g.fillRect(0, 0, 512, 720);
+    g.fillStyle = '#24548c'; g.fillRect(0, 0, 512, 84);
+    g.fillStyle = '#f4f5f1'; g.font = `600 44px ${FONT}`; g.textBaseline = 'middle'; g.fillText('Q1 Q2 Q3 Q4', 32, 44);
+    g.strokeStyle = 'rgba(40,44,50,0.16)'; g.lineWidth = 2;
+    for (let y = 140; y <= 620; y += 60) { g.beginPath(); g.moveTo(40, y); g.lineTo(472, y); g.stroke(); }
+    const vals = [0.28, 0.34, 0.31, 0.45, 0.52, 0.49, 0.66, 0.78];
+    vals.forEach((v, i) => { g.fillStyle = i === vals.length - 1 ? '#2f8a57' : '#8aa4c2'; g.fillRect(56 + i * 52, 620 - v * 460, 34, v * 460); });
+    g.strokeStyle = '#c03a30'; g.lineWidth = 5; g.beginPath();
+    vals.forEach((v, i) => { const x = 73 + i * 52, y = 600 - v * 470; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
+    g.fillStyle = '#6b7178'; g.font = `500 26px ${FONT}`; g.textAlign = 'center';
+    vals.forEach((_, i) => g.fillText(String(i + 1), 73 + i * 52, 660));
+    g.fillStyle = '#c03a30'; g.beginPath(); g.arc(256, 20, 12, 0, Math.PI * 2); g.fill(); // pin
+  } else {
+    // city map with a pin on the shop
+    g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 512, 720);
+    g.fillStyle = '#8ea56b'; g.fillRect(30, 30, 452, 600);
+    g.fillStyle = '#454a51'; g.fillRect(60, 60, 392, 540);
+    const cols = ['#cfc9bf', '#c8c1b5', '#bdb7ae', '#a9bd85', '#89ab62'];
+    for (let bx = 0; bx < 4; bx++) for (let by = 0; by < 6; by++) {
+      g.fillStyle = cols[Math.floor(r() * cols.length)];
+      g.fillRect(72 + bx * 96, 72 + by * 88, 80, 72);
+    }
+    g.fillStyle = '#6fa8c4'; g.beginPath(); g.ellipse(360, 520, 40, 26, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(214, 318, 16, 6, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#c03a30'; g.beginPath(); g.arc(210, 268, 22, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(210, 316); g.closePath(); g.fill();
+    g.fillStyle = '#f4f1ea'; g.beginPath(); g.arc(210, 268, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#2c2a30'; g.font = `600 40px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', 446, 676);
+    g.beginPath(); g.moveTo(446, 640); g.lineTo(458, 660); g.lineTo(434, 660); g.closePath(); g.fill();
+  }
   return tex(c);
 }
 
@@ -173,9 +226,10 @@ export function batGeometry() {
 
 function batSignTexture() {
   const [c, g] = canvas(512, 128);
-  g.fillStyle = '#16121f'; roundRect(g, 4, 4, 504, 120, 26); g.fill();
-  g.strokeStyle = '#ff4fd8'; g.lineWidth = 6; roundRect(g, 12, 12, 488, 104, 22); g.stroke();
-  g.fillStyle = '#ffffff'; g.font = `900 semi-condensed ${t('lobby.bats').length > 12 ? 46 : 58}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t('lobby.bats'), 256, 68);
+  g.fillStyle = '#1d2329'; roundRect(g, 4, 4, 504, 120, 12); g.fill();
+  g.strokeStyle = 'rgba(233,228,216,0.7)'; g.lineWidth = 3; roundRect(g, 12, 12, 488, 104, 7); g.stroke();
+  g.fillStyle = '#f2efe8'; g.font = `600 ${t('lobby.bats').length > 12 ? 50 : 60}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.letterSpacing = '2px'; g.fillText(t('lobby.bats'), 257, 66); g.letterSpacing = '0px';
   return tex(c);
 }
 
@@ -194,7 +248,7 @@ function neonTexture(lines, colors) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   lines.forEach((ln, i) => {
     const y = lines.length === 1 ? 192 : 120 + i * 160;
-    g.font = `900 semi-condensed ${i === 0 ? 150 : 96}px ${FONT}`;
+    g.font = `600 ${i === 0 ? 160 : 92}px ${FONT}`;
     g.shadowColor = colors[i]; g.shadowBlur = 34;
     g.strokeStyle = colors[i]; g.lineWidth = 10; g.strokeText(ln, 512, y);
     g.shadowBlur = 12; g.fillStyle = colors[i]; g.fillText(ln, 512, y);
@@ -208,13 +262,13 @@ function signTexture(text, iconName, color) {
   const [c, g] = canvas(768, 192);
   const draw = () => {
     g.clearRect(0, 0, 768, 192);
-    g.fillStyle = '#16121f'; roundRect(g, 4, 4, 760, 184, 34); g.fill();
-    g.strokeStyle = color; g.lineWidth = 8; roundRect(g, 14, 14, 740, 164, 28); g.stroke();
+    g.fillStyle = '#1d2329'; roundRect(g, 4, 4, 760, 184, 16); g.fill();
+    g.strokeStyle = 'rgba(233,228,216,0.55)'; g.lineWidth = 4; roundRect(g, 14, 14, 740, 164, 9); g.stroke();
     const img = iconImage(iconName, 192);
     if (img.complete && img.naturalWidth) g.drawImage(img, 40, 36, 120, 120);
     else img.addEventListener('load', () => { draw(); out.needsUpdate = true; }, { once: true });
-    g.fillStyle = color; g.font = `900 semi-condensed ${text.length > 14 ? 58 : 70}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillText(text, 186, 100);
+    g.fillStyle = '#f2efe8'; g.font = `600 ${text.length > 14 ? 62 : 76}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText(text, 186, 98);
   };
   const out = tex(c);
   draw();
@@ -312,12 +366,12 @@ export class LobbyView {
     this.mesh(duct, new THREE.MeshStandardMaterial({ color: '#9aa3ad', metalness: 0.9, roughness: 0.35, side: THREE.DoubleSide }), 0, H - 1.0, -D + 1.1);
     // painted lines: van bay, walkway, hazard stripes at the roller door
     const vx = LOBBY.van.x, vz = LOBBY.van.z;
-    p.aabb(vx - 2.9, 0.004, vz - 4.9, vx - 2.75, 0.012, vz + 5.4, '#ffd23f');
-    p.aabb(vx + 2.75, 0.004, vz - 4.9, vx + 2.9, 0.012, vz + 5.4, '#ffd23f');
-    p.aabb(vx - 2.9, 0.004, vz - 5.05, vx + 2.9, 0.012, vz - 4.9, '#ffd23f');
+    p.aabb(vx - 2.9, 0.004, vz - 4.9, vx - 2.75, 0.012, vz + 5.4, PAINT);
+    p.aabb(vx + 2.75, 0.004, vz - 4.9, vx + 2.9, 0.012, vz + 5.4, PAINT);
+    p.aabb(vx - 2.9, 0.004, vz - 5.05, vx + 2.9, 0.012, vz - 4.9, PAINT);
     for (let k = 0; k < 12; k++) {
       const x = 5.5 + k * (11 / 12);
-      p.box(x + 0.23, 0.008, D - 0.5, 0.46, 0.012, 0.9, k % 2 ? '#1b1530' : '#ffd23f');
+      p.box(x + 0.23, 0.008, D - 0.5, 0.46, 0.012, 0.9, k % 2 ? '#22272c' : PAINT);
     }
     for (let z = -9; z < 11; z += 2.6) p.box(-4.5, 0.007, z, 0.16, 0.012, 1.4, '#e9e2d6');
     // the M.A.B. emblem where everybody spawns
@@ -332,7 +386,7 @@ export class LobbyView {
     this.root.add(this.shutter);
     // door frame with hazard stripes
     for (const side of [-1, 1]) {
-      for (let y = 0; y < 5.6; y += 0.6) p.box(11 + side * 5.65, y + 0.3, D - 0.2, 0.3, 0.6, 0.3, (y / 0.6) % 2 < 1 ? '#ffd23f' : '#1b1530');
+      for (let y = 0; y < 5.6; y += 0.6) p.box(11 + side * 5.65, y + 0.3, D - 0.2, 0.3, 0.6, 0.3, (y / 0.6) % 2 < 1 ? PAINT : '#22272c');
     }
   }
 
@@ -398,55 +452,57 @@ export class LobbyView {
     const g = this.boardCanvas.getContext('2d');
     const Wd = 1280, Hd = 600;
     const grd = g.createLinearGradient(0, 0, 0, Hd);
-    grd.addColorStop(0, '#120f22'); grd.addColorStop(1, '#1d1636');
+    grd.addColorStop(0, '#161a1f'); grd.addColorStop(1, '#1e2329');
     g.fillStyle = grd; g.fillRect(0, 0, Wd, Hd);
     // faint scanlines like a real LED panel
     g.fillStyle = 'rgba(255,255,255,0.025)';
     for (let y = 0; y < Hd; y += 6) g.fillRect(0, y, Wd, 2);
     g.textBaseline = 'top'; g.textAlign = 'left';
-    g.fillStyle = '#ffd23f'; g.font = `900 semi-condensed 74px ${FONT}`; g.fillText('MAKE A BUSINESS', 48, 34);
-    g.fillStyle = '#ffffff'; g.font = `900 semi-condensed 40px ${FONT}`; g.fillText(t('hud.day', { d: info.day || 1 }), 50, 122);
-    // room code
-    g.fillStyle = 'rgba(123,77,255,0.22)'; roundRect(g, 790, 30, 450, 170, 26); g.fill();
-    g.strokeStyle = 'rgba(160,130,255,0.6)'; g.lineWidth = 4; roundRect(g, 790, 30, 450, 170, 26); g.stroke();
+    g.fillStyle = '#f2f3f0'; g.font = `600 80px ${FONT}`; g.fillText('Make a Business', 48, 28);
+    g.fillStyle = '#9aa3ab'; g.font = `500 42px ${FONT}`; g.fillText(t('hud.day', { d: info.day || 1 }), 50, 124);
+    // room code, on a blue enamel plate like the street signs
+    g.fillStyle = '#24548c'; roundRect(g, 790, 30, 450, 170, 12); g.fill();
+    g.strokeStyle = 'rgba(246,247,243,0.9)'; g.lineWidth = 4; roundRect(g, 800, 40, 430, 150, 7); g.stroke();
     g.textAlign = 'center';
-    g.fillStyle = '#c9b8ff'; g.font = `900 semi-condensed 34px ${FONT}`; g.fillText(t('lobby.code'), 1015, 44);
-    g.fillStyle = info.online ? '#39ff6a' : '#8d99ae';
-    g.font = `900 semi-condensed ${info.code ? 86 : 54}px ${FONT}`;
-    g.fillText(info.code || t('lobby.offline'), 1015, info.code ? 92 : 108);
+    g.fillStyle = '#cfe0f2'; g.font = `500 34px ${FONT}`; g.fillText(t('lobby.code'), 1015, 52);
+    g.fillStyle = info.online ? '#ffffff' : '#a9bdd3';
+    g.font = `600 ${info.code ? 90 : 52}px ${FONT}`;
+    if (info.code) g.letterSpacing = '8px';
+    g.fillText(info.code || t('lobby.offline'), info.code ? 1019 : 1015, info.code ? 90 : 108);
+    g.letterSpacing = '0px';
     // players: green when in the van
     g.textAlign = 'left';
     const list = info.players || [];
-    g.font = `900 semi-condensed 34px ${FONT}`;
+    g.font = `600 36px ${FONT}`;
     list.slice(0, 10).forEach((p, i) => {
       const col = i < 5 ? 0 : 1, row = i % 5;
       const x = 48 + col * 600, y = 232 + row * 68;
-      g.fillStyle = p.inVan ? 'rgba(46,194,126,0.35)' : 'rgba(255,255,255,0.08)';
-      roundRect(g, x, y, 570, 56, 16); g.fill();
-      if (p.inVan) { g.strokeStyle = '#2ec27e'; g.lineWidth = 3; roundRect(g, x, y, 570, 56, 16); g.stroke(); }
+      g.fillStyle = p.inVan ? 'rgba(47,138,87,0.38)' : 'rgba(255,255,255,0.06)';
+      roundRect(g, x, y, 570, 56, 8); g.fill();
+      if (p.inVan) { g.strokeStyle = '#4fae7a'; g.lineWidth = 2; roundRect(g, x, y, 570, 56, 8); g.stroke(); }
       const ic = iconImage(p.bot ? 'bot' : p.host ? 'crown' : 'user', 64);
       if (ic.complete && ic.naturalWidth) g.drawImage(ic, x + 12, y + 8, 40, 40);
-      g.fillStyle = p.eliminated ? '#ef476f' : '#ffffff';
-      g.fillText(p.name, x + 64, y + 11);
+      g.fillStyle = p.eliminated ? '#ff8f84' : '#f2f3f0';
+      g.fillText(p.name, x + 64, y + 10);
       if (p.inVan) {
         const vi = iconImage('van', 64);
         if (vi.complete && vi.naturalWidth) g.drawImage(vi, x + 512, y + 8, 44, 40);
       }
     });
     if (info.countdown != null) {
-      g.fillStyle = '#ef476f'; roundRect(g, 790, 210, 450, 60, 18); g.fill();
-      g.fillStyle = '#ffffff'; g.font = `900 semi-condensed 38px ${FONT}`; g.textAlign = 'center';
-      g.fillText(t('lobby.countdown', { s: info.countdown }), 1015, 220);
+      g.fillStyle = '#c03a30'; roundRect(g, 790, 210, 450, 60, 8); g.fill();
+      g.fillStyle = '#ffffff'; g.font = `600 40px ${FONT}`; g.textAlign = 'center';
+      g.fillText(t('lobby.countdown', { s: info.countdown }), 1015, 219);
     }
     this.boardTex.needsUpdate = true;
   }
 
   buildNeon() {
-    const neon = new THREE.MeshBasicMaterial({ map: neonTexture(['M.A.B.', 'HEADQUARTERS'], ['#ff4fd8', '#4cc9f0']), transparent: true, toneMapped: false, depthWrite: false });
+    const neon = new THREE.MeshBasicMaterial({ map: neonTexture(['M.A.B.', 'HEADQUARTERS'], ['#ffad5c', '#ffe3bd']), transparent: true, toneMapped: false, depthWrite: false });
     neon.color.setScalar(1.6);
     this.mesh(new THREE.PlaneGeometry(6.4, 2.4), neon, -11.2, 6.2, -D + 0.06, { cast: false });
-    // a pink glow on the bricks under it
-    const glowL = new THREE.PointLight('#ff4fd8', 4, 7, 1.6);
+    // a warm glow on the bricks under it
+    const glowL = new THREE.PointLight('#ffb46b', 3, 7, 1.6);
     glowL.position.set(-11.2, 6.0, -D + 1);
     this.root.add(glowL);
   }
@@ -614,7 +670,7 @@ export class LobbyView {
     for (const dx of [-0.55, 0.55]) mt.box(bx + dx, 0.62, bz - 0.3, 0.06, 1.1, 0.06, '#2b2d38');
     mt.box(bx, 1.14, bz - 0.3, 1.2, 0.06, 0.08, '#2b2d38');
     const bat = batGeometry();
-    const cols = ['#ff4fd8', '#39b8ff', '#ffd23f', '#2ec27e'];
+    const cols = ['#d9577c', '#3f9fd8', '#e3b93c', '#3fa86b'];
     const foam = cols.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 }));
     cols.forEach((c, i) => {
       const m = this.mesh(bat, foam[i], bx - 0.42 + i * 0.28, 0.12, bz - 0.12, { cast: true });
@@ -633,7 +689,7 @@ export class LobbyView {
     p.box(4.9, 2.3, -11.95, 1.2, 0.4, 1.0, '#7209b7');
     const [ac, ag] = canvas(256, 200);
     ag.fillStyle = '#05010f'; ag.fillRect(0, 0, 256, 200);
-    ag.fillStyle = '#39ff6a'; ag.font = `900 semi-condensed 48px ${FONT}`; ag.textAlign = 'center'; ag.fillText('PLAY', 128, 80);
+    ag.fillStyle = '#39ff6a'; ag.font = `600 52px ${FONT}`; ag.textAlign = 'center'; ag.fillText('PLAY', 128, 80);
     ag.fillStyle = '#ff4fd8'; ag.fillRect(40, 120, 30, 30); ag.fillStyle = '#4cc9f0'; ag.fillRect(110, 140, 30, 30); ag.fillStyle = '#ffd23f'; ag.fillRect(180, 110, 30, 30);
     const scr = new THREE.MeshBasicMaterial({ map: tex(ac), toneMapped: false });
     scr.color.setScalar(1.3);
@@ -641,14 +697,14 @@ export class LobbyView {
     p.box(4.9, 1.08, -11.3, 1.1, 0.08, 0.5, '#1b1530');
     p.box(4.7, 1.18, -11.25, 0.06, 0.14, 0.06, '#ef476f');
     // posters
-    const poster = (title, sub, bg, fg, ac2, x, y, z, ry) => {
-      const mat = new THREE.MeshStandardMaterial({ map: posterTexture(title, sub, bg, fg, ac2), roughness: 0.6 });
-      p.box(x - Math.sin(ry) * 0.02, y, z - Math.cos(ry) * 0.02, Math.abs(Math.cos(ry)) * 1.9 + 0.06, 2.6, Math.abs(Math.sin(ry)) * 1.9 + 0.06, '#1b1530');
+    const poster = (kind, x, y, z, ry) => {
+      const mat = new THREE.MeshStandardMaterial({ map: posterTexture(kind), roughness: 0.6 });
+      p.box(x - Math.sin(ry) * 0.02, y, z - Math.cos(ry) * 0.02, Math.abs(Math.cos(ry)) * 1.9 + 0.06, 2.6, Math.abs(Math.sin(ry)) * 1.9 + 0.06, '#2a2d31');
       this.mesh(new THREE.PlaneGeometry(1.8, 2.5), mat, x + Math.sin(ry) * 0.04, y, z + Math.cos(ry) * 0.04, { ry, cast: false });
     };
-    poster('HUSTLE', 'MAKE A BUSINESS', '#1b1530', '#ffd23f', 'rgba(255,210,63,0.15)', 7.6, 3.6, -D + 0.05, 0);
-    poster('PAY DEBTS', 'OR ELSE', '#ef476f', '#ffffff', 'rgba(255,255,255,0.12)', 10.6, 3.6, -D + 0.05, 0);
-    poster('THE CITY', 'IS WAITING', '#2a9d8f', '#ffffff', 'rgba(255,255,255,0.12)', W - 0.05, 3.6, 3.2, -Math.PI / 2);
+    poster('skyline', 7.6, 3.6, -D + 0.05, 0);
+    poster('chart', 10.6, 3.6, -D + 0.05, 0);
+    poster('map', W - 0.05, 3.6, 3.2, -Math.PI / 2);
     // wall clock
     const clk = this.mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 32), new THREE.MeshStandardMaterial({ color: '#f8f5ef', roughness: 0.5 }), 3.3, 5.4, -D + 0.06, { rx: Math.PI / 2, cast: false });
     void clk;

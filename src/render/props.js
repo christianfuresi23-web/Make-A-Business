@@ -83,7 +83,7 @@ export function makeVan() {
   mesh(g, B(0.02, 0.22, 5.0), stripe, 1.105, 1.35, -0.2, null, false);
   mesh(g, B(0.02, 0.22, 2.4), stripe, -1.105, 1.35, -1.55, null, false);
   mesh(g, B(0.02, 0.22, 1.4), stripe, -1.105, 1.35, 1.95, null, false);
-  const tex = textTexture(['M.A.B.', 'TRANSPORTS'], { w: 512, h: 256, bg: null, fg: '#ffd23f', size: 70 });
+  const tex = textTexture(['M.A.B.', 'TRANSPORTS'], { w: 512, h: 256, bg: null, fg: '#e3b93c', size: 76 });
   const decalMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
   const decalL = new THREE.Mesh(geo('vanDecal', () => new THREE.PlaneGeometry(2.4, 1.2)), decalMat);
   decalL.position.set(1.115, 1.95, -0.6); decalL.rotation.y = Math.PI / 2; g.add(decalL);
@@ -239,7 +239,7 @@ export function makeCar(color = null, opts = {}) {
     g.userData.lightR = lr; g.userData.lightB = lb;
   }
   if (opts.taxi) {
-    const tex = textTexture(['TAXI'], { w: 256, h: 96, bg: '#1b1530', fg: '#ffcc00', border: '#ffcc00', radius: 20 });
+    const tex = textTexture(['TAXI'], { w: 256, h: 96, bg: '#1d2126', fg: '#f2c230', border: '#f2c230', radius: 12 });
     const sign = new THREE.Mesh(geo('taxiSign', () => new RoundedBoxGeometry(0.7, 0.24, 0.3, 2, 0.06)), new THREE.MeshBasicMaterial({ map: tex }));
     sign.position.set(0, P.roof + 0.15, (P.roofF + P.roofB) / 2);
     g.add(sign);

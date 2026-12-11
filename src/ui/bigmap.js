@@ -41,14 +41,14 @@ export class BigMap {
     const leg = (ic, text, color) => h('div.leg', ic ? icon(ic) : h('span.dot', { style: { background: color } }), text);
     clear(this.side).append(
       h('h2', icon('map'), ' ', t('map.title')),
-      h('div.leg', h('span.dot', { style: { background: '#ffd23f', width: '22px', height: '22px' } }), t('map.yourBiz')),
-      h('div.leg', h('span.dot', { style: { background: '#ef476f', width: '22px', height: '22px' } }), t('map.rival')),
-      h('div.leg', h('span.dot', { style: { background: '#ffffff', width: '22px', height: '22px' } }), t('map.other')),
+      h('div.leg', h('span.dot', { style: { background: '#e0a32b', width: '22px', height: '22px' } }), t('map.yourBiz')),
+      h('div.leg', h('span.dot', { style: { background: '#c03a30', width: '22px', height: '22px' } }), t('map.rival')),
+      h('div.leg', h('span.dot', { style: { background: '#f4f4f0', width: '22px', height: '22px' } }), t('map.other')),
       leg('police', t('map.station')),
       leg('package', t('map.drop')),
-      leg(null, t('map.police'), '#3a86ff'),
-      leg(null, t('map.players'), '#ff9f1c'),
-      h('div', { style: { marginTop: '12px', fontWeight: 900 } }, h('kbd', 'M'), ' ', t('map.closeHint').replace(/^\[M\]\s*/, '')),
+      leg(null, t('map.police'), '#2c64a3'),
+      leg(null, t('map.players'), '#d9822b'),
+      h('div', { style: { marginTop: '12px', fontWeight: 600 } }, h('kbd', 'M'), ' ', t('map.closeHint').replace(/^\[M\]\s*/, '')),
     );
   }
 

@@ -164,8 +164,9 @@ export function buildBusiness(s) {
   // ---- sign: a big board on the front, above the roof line (never hidden by the roof or the awning)
   const SIGN_W = 9.2, SIGN_H = (SIGN_W * 256) / 1536;
   const sy = WALL_H + 0.62, sz = z1 + 0.4;
+  // the board is painted in a darkened trade colour, not neon
   const tex = signTexture(s.signLines || ['SHOP'], {
-    bg: s.luxury ? '#111111' : lvl === 1 ? '#8c5a33' : accent, fg: s.luxury ? '#ffd23f' : lvl === 1 ? '#fff3d6' : null, iconName: T.icon, trim: s.luxury || lvl >= 5 ? '#ffc300' : null,
+    bg: s.luxury ? '#151515' : lvl === 1 ? '#7d5131' : mix(accent, '#34312e', 0.3), fg: s.luxury ? '#d8b25a' : lvl === 1 ? '#f6ead2' : null, iconName: T.icon, trim: s.luxury || lvl >= 5 ? BRASS : null,
   });
   b.add(rbox(SIGN_W + 0.36, SIGN_H + 0.3, 0.3, 0.08), lvl >= 5 ? BRASS : '#2a2a2a', 0, sy, sz);
   const signMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
@@ -531,7 +532,7 @@ export function buildVacant(signText) {
   b.add(box(doorHalf * 2, WALL_H - 3.0, t), wall, 0, 3.0 + (WALL_H - 3.0) / 2, z1, PL);
   for (let y = 0.25; y < 3; y += 0.36) b.add(box(doorHalf * 2, 0.32, 0.12), y % 0.72 < 0.36 ? '#8d99ae' : '#7a869c', 0, y + 0.1, z1);
   b.add(box(width + 0.6, 0.35, depth + 0.6), dark, 0, WALL_H + 0.17, cz, { roof: true });
-  const tex = textTexture([signText], { w: 1024, h: 236, bg: '#f8f9fa', fg: '#d00000', border: '#d00000', radius: 40 });
+  const tex = textTexture([signText], { w: 1024, h: 236, bg: '#f7f6f2', fg: '#c62828', border: '#c62828', radius: 14 });
   const sign = new THREE.Mesh(geo('vacantSign', () => new THREE.PlaneGeometry(5, 1.15)), new THREE.MeshBasicMaterial({ map: tex }));
   sign.position.set(0, 3.56, z1 + 0.25);
   sign.userData.dynamic = true;

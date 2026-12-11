@@ -374,7 +374,7 @@ export class CityView {
       // steps and door facing east
       b.tag(SURF.stone).aabb(x1, y0, cz - 3, x1 + 1.6, y0 + 0.25, cz + 3, '#b9b2a6');
       b.tag(0).aabb(x1 + 0.02, y0, cz - 1.6, x1 + 0.12, y0 + 3, cz + 1.6, '#1d3557');
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.8), new THREE.MeshBasicMaterial({ map: textTexture('POLICE', { w: 512, h: 100, bg: '#1d3557', fg: '#ffffff', border: '#f8f9fa' }) }));
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.8), new THREE.MeshBasicMaterial({ map: textTexture('POLICE', { w: 512, h: 100, bg: '#1f3350', fg: '#ffffff', border: '#e9ecef' }) }));
       sign.position.set(x1 + 0.2, y0 + 8.9, cz);
       sign.rotation.y = Math.PI / 2;
       this.root.add(sign);
@@ -554,7 +554,7 @@ export class CityView {
     for (const [dx, n] of [[-4.6, 3], [4.8, 2]]) for (let i = 0; i < n; i++) b.box(g.x + dx, 0.32 + i * 0.36, z + 0.8, 0.95, 0.34, 0.95, '#1c1c1f');
     b.box(g.x + 3.6, 0.6, z + 1.2, 0.8, 1.2, 0.8, '#c1121f');
     this.root.add(b.build(VERTEX_TOON));
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 1.4), new THREE.MeshBasicMaterial({ map: textTexture([t('city.garage')], { w: 768, h: 160, bg: '#ff9f1c', fg: '#1b1530', border: '#1b1530' }), toneMapped: false }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 1.4), new THREE.MeshBasicMaterial({ map: textTexture([t('city.garage')], { w: 768, h: 160, bg: '#1d2126', fg: '#f0b43c', border: '#f0b43c' }), toneMapped: false }));
     sign.position.set(g.x, 4.6, z - 0.0);
     sign.rotation.y = Math.PI;
     this.root.add(sign);

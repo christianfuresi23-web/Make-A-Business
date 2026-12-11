@@ -1,10 +1,10 @@
-// The game's own icon set: 24x24, flat colours with a thick dark outline (no emoji anywhere).
+// The game's own icon set: 24x24, flat, muted colours with a dark outline (no emoji anywhere).
 // icon(name) -> <span class="gi"> with an inline SVG; iconImage(name) -> <img> for canvases (maps, signs).
 
-const INK = '#1b1530';
-const Y = '#ffd23f', GOLD = '#f5b400', G = '#2ec27e', GD = '#1a9a5c', B = '#3a86ff', LB = '#a2d2ff', P = '#ff5d8f',
-  R = '#ef476f', O = '#ff9f1c', V = '#7b4dff', BR = '#bc6c25', TAN = '#e9c46a', GR = '#adb5bd', D = '#2b2d42', W = '#ffffff',
-  SK = '#f1c27d';
+const INK = '#22272c';
+const Y = '#e8b648', GOLD = '#d49a2a', G = '#3e9b66', GD = '#2b7a4f', B = '#3f74b5', LB = '#b5cde2', P = '#cf6b83',
+  R = '#cc4a42', O = '#e08a36', V = '#6a5aa6', BR = '#9c6334', TAN = '#d9bf86', GR = '#b2b8bd', D = '#30353b', W = '#f8f8f5',
+  SK = '#e6bb8e';
 
 function poly(cx, cy, n, r1, r2, rot = -Math.PI / 2) {
   const pts = [];
@@ -55,16 +55,16 @@ const scales = `
   <path d="M2 12.8a2.6 2.6 0 0 0 5.2 0zM16.8 12.8a2.6 2.6 0 0 0 5.2 0z" fill="${Y}"/>`;
 const dumbbell = `
   <rect x="2.3" y="8.4" width="3.4" height="7.2" rx="1.1" fill="${D}"/><rect x="18.3" y="8.4" width="3.4" height="7.2" rx="1.1" fill="${D}"/>
-  <rect x="5.4" y="5.8" width="3.2" height="12.4" rx="1.1" fill="#ffbe0b"/><rect x="15.4" y="5.8" width="3.2" height="12.4" rx="1.1" fill="#ffbe0b"/>
+  <rect x="5.4" y="5.8" width="3.2" height="12.4" rx="1.1" fill="#dfa93a"/><rect x="15.4" y="5.8" width="3.2" height="12.4" rx="1.1" fill="#dfa93a"/>
   <path d="M8.6 12h6.8" stroke-width="2.6"/>`;
 const computer = `
   <rect x="2.8" y="3.8" width="18.4" height="12.4" rx="1.8" fill="${D}"/>
-  <rect x="4.8" y="5.8" width="14.4" height="8.4" rx=".7" fill="#2ec4b6" stroke-width="1.1"/>
+  <rect x="4.8" y="5.8" width="14.4" height="8.4" rx=".7" fill="#3ba79c" stroke-width="1.1"/>
   <path d="M9 20.4h6M12 16.2v4.2"/><path d="M7 8.4h5M7 11h3" stroke="${W}" stroke-width="1.2"/>`;
 const banknote = `
   <rect x="2.4" y="6.2" width="19.2" height="11.6" rx="2" fill="${G}"/>
-  <circle cx="12" cy="12" r="3" fill="#bff5d6" stroke-width="1.3"/>
-  <path d="M5.4 9.4v5.2M18.6 9.4v5.2" stroke="#bff5d6" stroke-width="1.4"/>`;
+  <circle cx="12" cy="12" r="3" fill="#cfe6d6" stroke-width="1.3"/>
+  <path d="M5.4 9.4v5.2M18.6 9.4v5.2" stroke="#cfe6d6" stroke-width="1.4"/>`;
 const siren = `
   <path d="M6.2 18.2v-6a5.8 5.8 0 0 1 11.6 0v6z" fill="${R}"/>
   <path d="M9.4 12.4a2.6 2.6 0 0 1 2.6-2.6" stroke="${W}" stroke-width="1.4"/>
@@ -84,7 +84,7 @@ const RAW = {
     <path d="M14.3 11.9c-.4-.8-1.3-1.3-2.3-1.3-1.2 0-2.1.6-2.1 1.5 0 2.1 4.5 1.1 4.5 3.4 0 .9-.9 1.6-2.3 1.6-1.1 0-2-.5-2.4-1.3M12 9.6v1M12 17.1v1.1" stroke="${W}" stroke-width="1.7"/>`,
   cash: banknote,
   coin: `<circle cx="12" cy="12" r="9.2" fill="${Y}"/><circle cx="12" cy="12" r="6.2" fill="${GOLD}" stroke-width="1.2"/>
-    <path d="${SMALL_STAR(12, 12.4, 3.9)}" fill="#fff6c2" stroke-width="1.1"/>`,
+    <path d="${SMALL_STAR(12, 12.4, 3.9)}" fill="#f6ecc6" stroke-width="1.1"/>`,
   calendar: `<rect x="3.4" y="4.8" width="17.2" height="15.8" rx="2.6" fill="${W}"/>
     <path d="M3.4 7.4a2.6 2.6 0 0 1 2.6-2.6h12a2.6 2.6 0 0 1 2.6 2.6v2.4H3.4z" fill="${R}"/>
     <path d="M8 2.8v4M16 2.8v4"/>
@@ -97,9 +97,9 @@ const RAW = {
     <circle cx="8" cy="12.6" r=".7" fill="${W}" stroke="none"/><circle cx="10.6" cy="12.6" r=".7" fill="${W}" stroke="none"/><circle cx="13.4" cy="12.6" r=".7" fill="${W}" stroke="none"/><circle cx="16" cy="12.6" r=".7" fill="${W}" stroke="none"/>
     <rect x="2.4" y="17.6" width="19.2" height="3.6" rx="1" fill="${D}"/><path d="M10.4 19.4h3.2" stroke="${Y}" stroke-width="1.4"/>`,
   star: `<path d="${STAR}" fill="${Y}"/>`,
-  starOff: `<path d="${STAR}" fill="#e6e1f2"/>`,
+  starOff: `<path d="${STAR}" fill="#e3e1ea"/>`,
   loot: `<path d="M9.2 5.8 7.6 3h8.8l-1.6 2.8" fill="${BR}"/>
-    <path d="M9.2 5.8C5.2 8.2 3.4 11.6 3.4 15.1c0 3.7 3.5 6.1 8.6 6.1s8.6-2.4 8.6-6.1c0-3.5-1.8-6.9-5.8-9.3z" fill="#a47148"/>
+    <path d="M9.2 5.8C5.2 8.2 3.4 11.6 3.4 15.1c0 3.7 3.5 6.1 8.6 6.1s8.6-2.4 8.6-6.1c0-3.5-1.8-6.9-5.8-9.3z" fill="#8f6544"/>
     <path d="M14.2 12.2c-.4-.8-1.2-1.2-2.2-1.2-1.2 0-2 .6-2 1.5 0 2 4.3 1 4.3 3.3 0 .9-.9 1.6-2.2 1.6-1 0-1.9-.5-2.3-1.3M12 10v1M12 17.2v1" stroke="${Y}" stroke-width="1.7"/>`,
   package: `<path d="M3.4 7.4 12 3l8.6 4.4v9.2L12 21l-8.6-4.4z" fill="${TAN}"/><path d="M3.4 7.4 12 11.8l8.6-4.4M12 11.8V21"/>
     <path d="M7.6 5.1l8.6 4.5v3.2" stroke="${BR}" stroke-width="1.7"/>`,
@@ -114,22 +114,22 @@ const RAW = {
   police: `<path d="${poly(12, 12, 8, 9.8, 7.6)}" fill="${B}"/><path d="${SMALL_STAR(12, 12.3, 4.3)}" fill="${Y}" stroke-width="1.2"/>`,
   wanted: `<path d="${STAR}" fill="${R}"/>`,
   phone: phone(V, `<path d="M10 8.4h4M10 10.8h4M10 13.2h2.4" stroke="${W}" stroke-width="1.2"/>`),
-  map: `<path d="M3 6.2 9 3.6l6 2.6 6-2.6v14.2L15 20.4l-6-2.6-6 2.6z" fill="#9ccc65"/><path d="M9 3.6v14.2M15 6.2v14.2" stroke-width="1.3"/>
+  map: `<path d="M3 6.2 9 3.6l6 2.6 6-2.6v14.2L15 20.4l-6-2.6-6 2.6z" fill="#94b56a"/><path d="M9 3.6v14.2M15 6.2v14.2" stroke-width="1.3"/>
     <path d="M4.6 12.6c1.8-1 3 .6 5-.5 2-1 3.2-2.1 5.6-1 1.6.7 2.6.1 3.6-.7" stroke="${B}" stroke-width="1.5"/>
     <path d="M17 6.6a2.4 2.4 0 0 1 2.4 2.4c0 1.8-2.4 4-2.4 4s-2.4-2.2-2.4-4A2.4 2.4 0 0 1 17 6.6z" fill="${R}" stroke-width="1.2"/>`,
   // ---- businesses
   carwash: car(B, `<circle cx="5" cy="5" r="2" fill="${W}" stroke-width="1.2"/><circle cx="9.4" cy="3.4" r="1.3" fill="${W}" stroke-width="1.1"/><circle cx="18.6" cy="4.4" r="1.7" fill="${W}" stroke-width="1.2"/><circle cx="14.6" cy="3" r="1" fill="${W}" stroke-width="1"/>`),
   telephony: phone(V, `<path d="M19.4 6.4a5 5 0 0 1 0 6.4M21.4 4.4a8 8 0 0 1 0 10.4" stroke="${O}" stroke-width="1.6"/><path d="M10 9h4M10 11.4h4" stroke="${W}" stroke-width="1.2"/>`),
   computer,
-  hacking: laptop('#39ff6a', `<path d="M8 8.4l2 1.6-2 1.6M11.4 11.8h3.4" stroke="${INK}" stroke-width="1.4"/>`),
-  cyber: shield('#00b4d8', `<rect x="9" y="11" width="6" height="5" rx="1" fill="${Y}" stroke-width="1.3"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11" stroke-width="1.3"/>`),
+  hacking: laptop('#5cc287', `<path d="M8 8.4l2 1.6-2 1.6M11.4 11.8h3.4" stroke="${INK}" stroke-width="1.4"/>`),
+  cyber: shield('#3e9fc0', `<rect x="9" y="11" width="6" height="5" rx="1" fill="${Y}" stroke-width="1.3"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11" stroke-width="1.3"/>`),
   cardealer: car(O, `<path d="M15.4 2.4h5.4v4.4l-3 3-4.4-4.4z" fill="${Y}" stroke-width="1.3"/><circle cx="18.6" cy="4.6" r=".8" fill="${INK}" stroke="none"/>`),
   thief: `<path d="M2.4 9.4c2.6-1.9 6.2-1.7 9.6.2 3.4-1.9 7-2.1 9.6-.2-.2 4.2-2.6 6.7-5.6 6.7-1.8 0-3.1-1-4-2.4-.9 1.4-2.2 2.4-4 2.4-3 0-5.4-2.5-5.6-6.7z" fill="${D}"/>
     <ellipse cx="7.4" cy="11.6" rx="2.1" ry="1.3" fill="${W}" stroke-width="1.1"/><ellipse cx="16.6" cy="11.6" rx="2.1" ry="1.3" fill="${W}" stroke-width="1.1"/>
     <path d="M10.4 16.6l1.6 4 1.6-4" fill="${R}" stroke-width="1.2"/>`,
   farmer: `<path d="M12 2.6c2.6 2 3.6 5.1 3.6 8.6S14 17.9 12 19.4c-2-1.5-3.6-4.7-3.6-8.2S9.4 4.6 12 2.6z" fill="${Y}"/>
     <path d="M10 7.4h4M9.4 10.4h5.2M9.6 13.4h4.8" stroke="${GOLD}" stroke-width="1.3"/>
-    <path d="M12 21.4c-3.2-1-5.8-4.1-6.4-8.4 2.6 1.1 4.8 3.2 6.4 6.3 1.6-3.1 3.8-5.2 6.4-6.3-.6 4.3-3.2 7.4-6.4 8.4z" fill="#52b788"/>`,
+    <path d="M12 21.4c-3.2-1-5.8-4.1-6.4-8.4 2.6 1.1 4.8 3.2 6.4 6.3 1.6-3.1 3.8-5.2 6.4-6.3-.6 4.3-3.2 7.4-6.4 8.4z" fill="#4e9f74"/>`,
   lawyer: scales,
   beauty: `<rect x="9.4" y="2.4" width="5.2" height="6.8" rx="1.2" fill="${D}"/>
     <path d="M7.4 11c0-1 .8-1.8 1.8-1.8h5.6c1 0 1.8.8 1.8 1.8v8.2c0 1.3-1.1 2.4-2.4 2.4H9.8c-1.3 0-2.4-1.1-2.4-2.4z" fill="${P}"/>
@@ -153,17 +153,17 @@ const RAW = {
   bag: `<path d="M5.8 9.2a6.2 6.2 0 0 1 12.4 0v10a2 2 0 0 1-2 2H7.8a2 2 0 0 1-2-2z" fill="${BR}"/>
     <path d="M9 4.4v-.6A1.4 1.4 0 0 1 10.4 2.4h3.2A1.4 1.4 0 0 1 15 3.8v.6"/>
     <rect x="8.4" y="12.8" width="7.2" height="5.2" rx="1.1" fill="${TAN}"/><path d="M8.4 15h7.2" stroke-width="1.1"/>`,
-  city: `<rect x="2.8" y="10" width="5.4" height="10.8" fill="#a59cff"/><rect x="8.2" y="4.2" width="7.4" height="16.6" fill="${V}"/><rect x="15.6" y="8.2" width="5.6" height="12.6" fill="#a59cff"/>
+  city: `<rect x="2.8" y="10" width="5.4" height="10.8" fill="#9d95cf"/><rect x="8.2" y="4.2" width="7.4" height="16.6" fill="${V}"/><rect x="15.6" y="8.2" width="5.6" height="12.6" fill="#9d95cf"/>
     <path d="M1.8 20.8h20.4"/>
     <path d="M10.4 7.4h1M13 7.4h1M10.4 10.4h1M13 10.4h1M10.4 13.4h1M13 13.4h1M4.8 13h1M17.6 11.6h1M17.6 14.6h1" stroke="${Y}" stroke-width="1.6"/>`,
   // ---- building upgrades
   levelup: `<circle cx="12" cy="12" r="9.4" fill="${G}"/><path d="M12 17.4V7.2M7.8 11.2 12 7l4.2 4.2" stroke="${W}" stroke-width="2.4"/>`,
   plants: `<path d="M6.8 13.8h10.4l-1.4 7.4H8.2z" fill="${BR}"/><path d="M6.4 13.8h11.2" stroke-width="1.8"/>
-    <path d="M12 13.6c-.2-4-.6-7.2-4.2-9.6-2.2 2.8-1 7 4.2 9.6z" fill="#52b788"/><path d="M12 13.6c.2-3.6 1.2-6.6 5.2-8 .8 3.6-1 6.6-5.2 8z" fill="#40916c"/>`,
+    <path d="M12 13.6c-.2-4-.6-7.2-4.2-9.6-2.2 2.8-1 7 4.2 9.6z" fill="#4e9f74"/><path d="M12 13.6c.2-3.6 1.2-6.6 5.2-8 .8 3.6-1 6.6-5.2 8z" fill="#3f8463"/>`,
   speakers: `<rect x="5.4" y="2.4" width="13.2" height="19.2" rx="2.2" fill="${D}"/><circle cx="12" cy="15" r="4" fill="${GR}"/><circle cx="12" cy="15" r="1.4" fill="${D}" stroke-width="1"/>
     <circle cx="12" cy="7" r="2" fill="${GR}" stroke-width="1.2"/>`,
-  neon: `<path d="M13.6 2.4 4.8 13.6h6.2L9.4 21.6l9.2-11.8h-6.2z" fill="#ff4fd8"/>`,
-  tv: `<rect x="2.4" y="5.4" width="19.2" height="12.8" rx="2" fill="${D}"/><rect x="4.2" y="7.2" width="15.6" height="9.2" rx=".8" fill="#4895ef" stroke-width="1.1"/>
+  neon: `<path d="M13.6 2.4 4.8 13.6h6.2L9.4 21.6l9.2-11.8h-6.2z" fill="#c25fa8"/>`,
+  tv: `<rect x="2.4" y="5.4" width="19.2" height="12.8" rx="2" fill="${D}"/><rect x="4.2" y="7.2" width="15.6" height="9.2" rx=".8" fill="#4a82c4" stroke-width="1.1"/>
     <path d="M8 21h8M9 2.6l3 2.8 3-2.8"/>`,
   waiting: `<path d="M4.4 11.4V9a2.6 2.6 0 0 1 2.6-2.6h10A2.6 2.6 0 0 1 19.6 9v2.4" fill="${R}"/>
     <path d="M2.4 12.6a1.6 1.6 0 0 1 3.2 0V14h12.8v-1.4a1.6 1.6 0 0 1 3.2 0v5.6H2.4z" fill="${R}"/><path d="M4.4 18.2v2.2M19.6 18.2v2.2"/>`,
@@ -190,8 +190,8 @@ const RAW = {
   // ---- buffs
   shine: `<path d="M10 2.8l1.7 4.8 4.8 1.7-4.8 1.7L10 15.8l-1.7-4.8L3.5 9.3l4.8-1.7z" fill="${Y}"/>
     <path d="M17.6 13l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z" fill="${Y}" stroke-width="1.3"/>`,
-  radar: `<circle cx="12" cy="12" r="9.4" fill="${GD}"/><circle cx="12" cy="12" r="5.6" stroke="#bff5d6" stroke-width="1.1"/>
-    <path d="M12 12l6.6-4.6" stroke="#bff5d6" stroke-width="1.8"/><circle cx="15.4" cy="14.6" r="1.4" fill="${Y}" stroke="none"/>`,
+  radar: `<circle cx="12" cy="12" r="9.4" fill="${GD}"/><circle cx="12" cy="12" r="5.6" stroke="#cfe6d6" stroke-width="1.1"/>
+    <path d="M12 12l6.6-4.6" stroke="#cfe6d6" stroke-width="1.8"/><circle cx="15.4" cy="14.6" r="1.4" fill="${Y}" stroke="none"/>`,
   cleanrecord: `<rect x="3.6" y="9.4" width="16.8" height="10.2" rx="2.6" fill="${Y}"/>
     <circle cx="8" cy="13.4" r="1" fill="${GOLD}" stroke="none"/><circle cx="12.4" cy="15.6" r="1.2" fill="${GOLD}" stroke="none"/><circle cx="16" cy="12.6" r=".9" fill="${GOLD}" stroke="none"/>
     <circle cx="7.4" cy="5.6" r="2.2" fill="${W}" stroke-width="1.2"/><circle cx="12.6" cy="4.4" r="1.4" fill="${W}" stroke-width="1.1"/><circle cx="16.6" cy="6.4" r="1.8" fill="${W}" stroke-width="1.2"/>`,
@@ -202,7 +202,7 @@ const RAW = {
     <path d="M12 12h9.6M18.2 12v3.2M15.6 12v2.4" stroke-width="2.1"/>`,
   healthyfood: `<path d="M4.4 19.6 14.6 9.4c-1.4-1.6-3.8-1.9-5.4-.6C7 10.6 5.2 15 4.4 19.6z" fill="${O}"/>
     <path d="M7.4 12.6l1.6 1M6.2 15.8l1.4.8" stroke-width="1.2"/>
-    <path d="M13.6 8.2c.4-2.6 2-4.6 4.4-5.6.2 2.4-1.2 4.6-4.4 5.6zM14.8 9.4c2.6-.4 4.8.4 6.4 2.4-2.4.8-4.8.2-6.4-2.4z" fill="#52b788" stroke-width="1.3"/>`,
+    <path d="M13.6 8.2c.4-2.6 2-4.6 4.4-5.6.2 2.4-1.2 4.6-4.4 5.6zM14.8 9.4c2.6-.4 4.8.4 6.4 2.4-2.4.8-4.8.2-6.4-2.4z" fill="#4e9f74" stroke-width="1.3"/>`,
   charm: `<rect x="8.4" y="12" width="7.2" height="9.6" rx="1.2" fill="${D}"/><path d="M9.4 12V7.6l5.2-3.6V12z" fill="${R}"/><path d="M8.4 15.4h7.2" stroke="${Y}" stroke-width="1.4"/>`,
   contacts: `<rect x="5" y="2.4" width="14" height="19.2" rx="2.2" fill="${B}"/><circle cx="12" cy="9.6" r="2.6" fill="${W}" stroke-width="1.2"/>
     <path d="M7.8 16.8c.4-2.2 2.2-3.6 4.2-3.6s3.8 1.4 4.2 3.6" fill="${W}" stroke-width="1.2"/><path d="M3.4 6.4h3M3.4 10h3M3.4 13.6h3" stroke-width="1.6"/>`,
@@ -222,13 +222,13 @@ const RAW = {
     <path d="M2.4 12.6h19.2" stroke="${Y}" stroke-width="1.7"/><circle cx="7" cy="17" r="2.2" fill="${GR}"/><circle cx="17" cy="17" r="2.2" fill="${GR}"/>`,
   sun: `<circle cx="12" cy="12" r="4.8" fill="${Y}"/>
     <path d="M12 2.4v2.4M12 19.2v2.4M2.4 12h2.4M19.2 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M5.2 18.8l1.7-1.7M17.1 6.9l1.7-1.7" stroke="${O}" stroke-width="2"/>`,
-  moon: `<path d="M15.6 3.2A8.8 8.8 0 1 0 20.8 15.4 7.2 7.2 0 0 1 15.6 3.2z" fill="#ffe8a3"/><path d="${SMALL_STAR(6.4, 5.6, 2)}" fill="${Y}" stroke-width="1"/>`,
+  moon: `<path d="M15.6 3.2A8.8 8.8 0 1 0 20.8 15.4 7.2 7.2 0 0 1 15.6 3.2z" fill="#f0dca4"/><path d="${SMALL_STAR(6.4, 5.6, 2)}" fill="${Y}" stroke-width="1"/>`,
   sunrise: `<path d="M5.4 16.4a6.6 6.6 0 0 1 13.2 0z" fill="${Y}"/><path d="M2.4 16.4h19.2M5 20h14" stroke-width="1.8"/>
     <path d="M12 4.4v3M4.6 8.6l2 2M19.4 8.6l-2 2" stroke="${O}" stroke-width="1.8"/>`,
   jail: `<rect x="3.4" y="3.4" width="17.2" height="17.2" rx="2.6" fill="${D}"/>
     <path d="M8 3.8v16.4M12 3.8v16.4M16 3.8v16.4" stroke="${GR}" stroke-width="2.4"/><path d="M3.6 8.6h16.8" stroke="${GR}" stroke-width="1.6"/>
     <rect x="3.4" y="3.4" width="17.2" height="17.2" rx="2.6"/>`,
-  skull: `<path d="M12 2.8a8.2 8.2 0 0 0-8.2 8.2c0 2.7 1.2 4.8 3.2 6v3.4h10V17c2-1.2 3.2-3.3 3.2-6A8.2 8.2 0 0 0 12 2.8z" fill="#f8f9fa"/>
+  skull: `<path d="M12 2.8a8.2 8.2 0 0 0-8.2 8.2c0 2.7 1.2 4.8 3.2 6v3.4h10V17c2-1.2 3.2-3.3 3.2-6A8.2 8.2 0 0 0 12 2.8z" fill="#f3f4f2"/>
     <circle cx="8.8" cy="11.4" r="2.1" fill="${INK}" stroke="none"/><circle cx="15.2" cy="11.4" r="2.1" fill="${INK}" stroke="none"/>
     <path d="M12 14.2l-1.1 2h2.2z" fill="${INK}"/><path d="M10 20.4v-2.2M14 20.4v-2.2M12 20.4v-2.2" stroke-width="1.2"/>`,
   check: `<circle cx="12" cy="12" r="9.4" fill="${G}"/><path d="M7.4 12.4l3.2 3.2 6-6.4" stroke="${W}" stroke-width="2.4"/>`,
@@ -277,7 +277,7 @@ const RAW = {
   watch: `<rect x="8.4" y="2.4" width="7.2" height="4.4" rx="1" fill="${GR}"/><rect x="8.4" y="17.2" width="7.2" height="4.4" rx="1" fill="${GR}"/>
     <circle cx="12" cy="12" r="5.8" fill="${Y}"/><circle cx="12" cy="12" r="4" fill="${W}" stroke-width="1.1"/><path d="M12 9.8V12l1.4 1.2" stroke-width="1.3"/>`,
   jewelry: `<path d="M6.4 4h11.2l3.6 5.2L12 20.6 2.8 9.2z" fill="${LB}"/><path d="M2.8 9.2h18.4M9.2 4l-1.8 5.2L12 20.6l4.6-11.4L14.8 4" stroke-width="1.2"/>`,
-  sandwich: `<path d="M3 11.6c0-3.6 4-6.8 9-6.8s9 3.2 9 6.8z" fill="${TAN}"/><path d="M2.6 13.2c3 1.2 4.2-1 6.4 0 2.2 1 3.8-1 6 0s3.4-.6 6.4 0" stroke="#52b788" stroke-width="2.2"/>
+  sandwich: `<path d="M3 11.6c0-3.6 4-6.8 9-6.8s9 3.2 9 6.8z" fill="${TAN}"/><path d="M2.6 13.2c3 1.2 4.2-1 6.4 0 2.2 1 3.8-1 6 0s3.4-.6 6.4 0" stroke="#4e9f74" stroke-width="2.2"/>
     <rect x="3" y="15" width="18" height="4.2" rx="2" fill="${TAN}"/>`,
   keys: `<circle cx="8.4" cy="8.4" r="4.4" fill="${Y}"/><circle cx="8.4" cy="8.4" r="1.5" fill="${W}" stroke-width="1.1"/><path d="M11.6 11.6 20 20M17 17l2-2M14.8 14.8l1.6-1.6" stroke-width="2"/>`,
   // ---- v0.3: cars, lobby fun, new jobs

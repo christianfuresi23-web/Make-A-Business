@@ -28,6 +28,7 @@ export class MainMenu {
   render() {
     const app = this.app;
     const el = clear(this.el);
+    el.classList.toggle('home', this.screen === 'home');
     const prof = app.profile;
     el.append(
       h('div.profile',
@@ -41,14 +42,13 @@ export class MainMenu {
     );
     if (this.screen === 'home') {
       put(el,
-        h('div.logo', 'MAKE A', h('small', 'BUSINESS')),
-        h('div.tagline', t('menu.tagline')),
+        h('h1.logo', h('span.l1', 'Make a'), h('span.l2', 'Business')),
         this.error ? h('div.notice', this.error) : null,
         h('div.stack',
           h('button.btn.big', { on: { click: () => this.go('new') } }, t('menu.new')),
-          h('button.btn.big.blue', { on: { click: () => this.go('load') } }, t('menu.load')),
-          h('button.btn.big.pink', { on: { click: () => this.go('join') } }, t('menu.join')),
-          h('button.btn.big.white', { on: { click: () => this.go('settings') } }, t('menu.settings')),
+          h('button.btn.big.plate', { on: { click: () => this.go('load') } }, t('menu.load')),
+          h('button.btn.big.plate', { on: { click: () => this.go('join') } }, t('menu.join')),
+          h('button.btn.big.plate', { on: { click: () => this.go('settings') } }, t('menu.settings')),
           app.isElectron ? h('button.btn.big.ghost', { on: { click: () => window.close() } }, t('menu.quit')) : null,
         ),
       );
@@ -76,7 +76,8 @@ export class MainMenu {
       if (s) {
         const date = new Date(s.updatedAt || Date.now()).toLocaleString();
         card.append(
-          h('div.name', `${t('slots.slot', { n: i })} · ${s.name || 'Make A Business'}`),
+          h('div.no', t('slots.slot', { n: i })),
+          h('div.name', s.name || 'Make A Business'),
           h('div.meta', t('slots.day', { d: s.day })),
           h('div.meta', t('slots.players', { n: s.players })),
           h('div.meta', t('slots.saved', { date })),
@@ -89,7 +90,7 @@ export class MainMenu {
               app.audio.play('click');
               clear(actions);
               actions.append(
-                h('div', { style: { fontWeight: 900, width: '100%' } }, t('slots.confirmDelete')),
+                h('div', { style: { fontWeight: 600, width: '100%' } }, t('slots.confirmDelete')),
                 h('button.btn.small.red', { on: { click: () => { deleteSlot(i); app.audio.play('error'); this.render(); } } }, t('slots.yes')),
                 h('button.btn.small.white', { on: { click: () => this.render() } }, t('slots.no')),
               );
@@ -98,21 +99,21 @@ export class MainMenu {
         }, icon('trash'), t('slots.delete')));
         card.append(actions);
       } else {
-        card.append(h('div.name', t('slots.slot', { n: i })), h('div.meta', t('slots.empty')));
+        card.append(h('div.no', t('slots.slot', { n: i })), h('div.name', t('slots.empty')));
         if (mode === 'new') {
           card.append(h('div.actions', h('button.btn.small.green', { on: { click: () => { app.audio.play('click'); app.startHost({ slot: i, save: null }); } } }, t('slots.create'))));
         }
       }
       grid.append(card);
     }
-    panel.append(grid, h('div.row', { style: { marginTop: '16px' } }, h('button.btn', { on: { click: () => this.go('home') } }, t('menu.back'))));
+    panel.append(grid, h('div.row', { style: { marginTop: '16px' } }, h('button.btn.white', { on: { click: () => this.go('home') } }, icon('back'), t('menu.back'))));
     return panel;
   }
 
   joinScreen() {
     const app = this.app;
     const input = h('input.code-input', { maxLength: 5, placeholder: 'ABCDE', value: '' });
-    const status = h('div', { style: { fontWeight: 800, minHeight: '24px' } }, this.error || '');
+    const status = h('div', { style: { fontWeight: 600, minHeight: '24px' } }, this.error || '');
     const btn = h('button.btn.big.green', {
       on: {
         click: async () => {
@@ -130,6 +131,6 @@ export class MainMenu {
     setTimeout(() => input.focus(), 50);
     return h('div.panel.menu-screen', { style: { width: 'min(520px, 94vw)' } },
       h('h2', t('join.title')),
-      h('div.col', input, status, h('div.row', h('button.btn', { on: { click: () => this.go('home') } }, t('menu.back')), h('div.grow'), btn)));
+      h('div.col', input, status, h('div.row', h('button.btn.white', { on: { click: () => this.go('home') } }, icon('back'), t('menu.back')), h('div.grow'), btn)));
   }
 }

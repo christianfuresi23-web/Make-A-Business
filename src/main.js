@@ -1,5 +1,10 @@
 // Entry point: settings, renderer, main menu (with the lobby garage in the background) and game sessions.
-import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource/barlow/400.css';
+import '@fontsource/barlow/500.css';
+import '@fontsource/barlow/600.css';
+import '@fontsource/barlow/700.css';
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/600.css';
 import './styles.css';
 import { loadSettings, loadProfile, saveProfile } from './storage.js';
 import { setLanguage, getLanguage, onLanguageChange, t } from './i18n.js';
@@ -160,7 +165,10 @@ class App {
 }
 
 async function boot() {
-  try { await document.fonts.load('900 semi-condensed 40px "Archivo Variable"'); } catch { /* fonts are optional */ }
+  try {
+    await Promise.all(['600 40px "Barlow Condensed"', '500 40px "Barlow Condensed"', '600 16px Barlow', '500 16px Barlow']
+      .map((f) => document.fonts.load(f)));
+  } catch { /* fonts are optional */ }
   preloadIconImages([...MAP_ICONS, 'coin', 'van', 'bot', 'user', 'crown', 'trophy', 'hanger', 'vending']);
   await new Promise((r) => setTimeout(r, 60)); // let the icon images decode
   try {

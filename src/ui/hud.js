@@ -35,7 +35,7 @@ export class Hud {
     this.progressBar = h('div');
     this.progress = h('div.progress.hidden', this.progressBar);
     this.nitroFill = h('i');
-    this.nitro = h('div.nitro.hidden', h('kbd', 'Shift'), h('b', 'NITRO'), h('div.nbar', this.nitroFill));
+    this.nitro = h('div.nitro.hidden', h('kbd', 'Shift'), h('b', 'Nitro'), h('div.nbar', this.nitroFill));
     this.bottom.append(this.nitro, this.progress, this.prompts);
     // dashboard while driving: rev counter and speedometer
     this.dash = new Dashboard();
@@ -102,11 +102,13 @@ export class Hud {
       const bk = JSON.stringify([b.type, paused, b.pausedUntil, rating, t('hud.open'), lvl, b.luxury]);
       if (bk !== this.bk) {
         this.bk = bk;
+        const shop = T.kind === 'shop';
         put(clear(this.bizChip),
-          icon(T.icon), `${t(`biz.${b.type}`)} · `, h('span.lvl', b.luxury ? [icon('crown'), ` ${lvl}`] : t('xp.short', { n: lvl })), ' · ',
+          icon(T.icon), h('span', t(`biz.${b.type}`)), h('span.lvl', b.luxury ? [icon('crown'), ` ${lvl}`] : t('xp.short', { n: lvl })), h('span.sep'),
           h(`span.${paused ? 'status-paused' : 'status-open'}`, paused ? t('hud.paused', { d: b.pausedUntil }) : t('hud.open')),
-          T.kind === 'shop' ? starIcons(rating) : null,
-          T.kind === 'shop' ? h('span', rating == null ? t('hud.noRating') : rating.toFixed(1)) : null);
+          shop ? h('span.sep') : null,
+          shop ? starIcons(rating) : null,
+          shop ? h('span', rating == null ? t('hud.noRating') : rating.toFixed(1)) : null);
       }
       this.bizChip.classList.remove('hidden');
     } else this.bizChip.classList.add('hidden');

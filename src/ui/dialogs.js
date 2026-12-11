@@ -35,7 +35,7 @@ export class CustomerDialog {
         h('div.who', icon(front.boss ? 'businessman' : 'customer'), ' ', front.boss ? t('dialog.businessman') : t('dialog.customer')),
         tPool(front.qp || 'q.generic', front.q),
         h('div.patience', this.bar)),
-      h('div', { style: { color: '#fff', fontWeight: 900, textShadow: '0 2px 0 #1b1530', marginBottom: '6px' } }, t('dialog.pick')),
+      h('div', { style: { color: '#fff', fontWeight: 600, textShadow: '0 1px 3px rgba(0,0,0,0.85)', marginBottom: '6px' } }, t('dialog.pick')),
       h('div.answers', this.opts.map(([tone, text], i) => h('button.answer', { on: { click: () => this.pick(i) } }, h('kbd', String(i + 1)), text))),
     );
     this.el.classList.remove('hidden');
@@ -64,7 +64,7 @@ export class CustomerDialog {
     if (f.wait !== this.front.wait) { this.front = f; this.wait0 = f.wait; this.t0 = performance.now(); }
     const left = Math.max(0, 1 - (this.wait0 + (performance.now() - this.t0) / 1000) / f.patience);
     this.bar.style.width = `${Math.round(left * 100)}%`;
-    this.bar.style.background = left < 0.3 ? '#ef476f' : left < 0.6 ? '#ff9f1c' : '#2ec27e';
+    this.bar.style.background = left < 0.3 ? 'var(--alarm)' : left < 0.6 ? 'var(--amber)' : 'var(--money)';
   }
 }
 
@@ -94,7 +94,7 @@ export class SummaryUI {
     const T = s.type ? BUSINESS_TYPES[s.type] : null;
     const overall = s.day >= 2;
     const money = (v) => formatMoney(v || 0);
-    const line = (k, v, neg = false) => (v ? h('div.line', h('span', t(k)), h('span', { style: { color: neg ? '#c1121f' : 'inherit' } }, `${neg ? '-' : '+'}${money(v)}`)) : null);
+    const line = (k, v, neg = false) => (v ? h('div.line', h('span', t(k)), h('span', { style: { color: neg ? 'var(--alarm)' : 'inherit' } }, `${neg ? '-' : '+'}${money(v)}`)) : null);
     const pts = (r, all) => h('div.pts',
       h('span', icon('money'), all ? money(r.money) : money(r.earned)),
       h('span', icon('star'), all ? (r.rating == null ? '-' : r.rating.toFixed(1)) : (r.stars == null ? '-' : r.stars.toFixed(1))),
@@ -102,7 +102,7 @@ export class SummaryUI {
     const best = (r, all) => (r ? h(`div.panel.best.${all ? 'all' : 'day'}${overall ? '' : '.wide'}`, icon(all ? 'crown' : 'trophy'),
       h('div', h('div.lab', t(all ? 'report.bestAll' : 'report.bestDay')),
         h('div.who', icon(BUSINESS_TYPES[r.type]?.icon || 'user'), ' ', r.name, r.bot ? ' ' : '', r.bot ? icon('bot') : null),
-        h('div', { style: { fontWeight: 900 } }, t('report.points', { n: r.score })), pts(r, all))) : null);
+        h('div', { style: { fontWeight: 600 } }, t('report.points', { n: r.score })), pts(r, all))) : null);
     const dayBest = (s.dayBoard || [])[0];
     const allBest = overall ? (s.allBoard || [])[0] : null;
     // your day
@@ -122,11 +122,11 @@ export class SummaryUI {
             line('summary.stolen', td.stolen, true), line('report.fines', td.fines, true), line('report.debt', s.debtPaid, true)),
           h('div.line.total', h('span', t('summary.balance')), h('span', { style: { fontFamily: 'var(--font-title)', fontSize: '24px' } }, money(s.balance)))),
         h('div.panel',
-          T?.kind === 'shop' ? h('div', { style: { fontWeight: 900, marginBottom: '6px' } }, `${t('summary.customers')}: ${td.served || 0}`) : null,
-          T?.kind === 'shop' ? h('div', { style: { fontWeight: 900 } }, `${t('summary.rating')}: `, s.rating != null ? s.rating.toFixed(1) : '-') : null,
-          !s.reason && s.nextBills ? h('div.card', { style: { marginTop: '10px', fontWeight: 800 } }, icon('calendar'), ' ', t('summary.nextBills', { c: money(s.nextBills.total), n: s.nextBills.days })) : null,
-          !s.reason ? h('div.card', { style: { marginTop: '10px', fontWeight: 800 } }, icon('quota'), ' ', t('report.nextQuota', { v: money(E.quotaFor(s.day + 1)) })) : null,
-          s.debt > 0 ? h('div.card', { style: { marginTop: '10px', fontWeight: 800, background: '#ffd6df' } }, icon('warning'), ' ', t('hud.debt', { v: money(s.debt) })) : null));
+          T?.kind === 'shop' ? h('div', { style: { fontWeight: 600, marginBottom: '6px' } }, `${t('summary.customers')}: ${td.served || 0}`) : null,
+          T?.kind === 'shop' ? h('div', { style: { fontWeight: 600 } }, `${t('summary.rating')}: `, s.rating != null ? s.rating.toFixed(1) : '-') : null,
+          !s.reason && s.nextBills ? h('div.card', { style: { marginTop: '10px', fontWeight: 600 } }, icon('calendar'), ' ', t('summary.nextBills', { c: money(s.nextBills.total), n: s.nextBills.days })) : null,
+          !s.reason ? h('div.card', { style: { marginTop: '10px', fontWeight: 600 } }, icon('quota'), ' ', t('report.nextQuota', { v: money(E.quotaFor(s.day + 1)) })) : null,
+          s.debt > 0 ? h('div.card', { style: { marginTop: '10px', fontWeight: 600, background: 'var(--alarm-soft)' } }, icon('warning'), ' ', t('hud.debt', { v: money(s.debt) })) : null));
     }
     // rankings
     const rows = this.tab === 'all' ? s.allBoard || [] : s.dayBoard || [];
@@ -172,7 +172,7 @@ export class PauseMenu {
     const c = this.c, app = c.app;
     clear(this.el).append(h('div.panel.menu-screen', { style: { width: 'min(720px, 94vw)' } },
       h('h2', t('pause.title')),
-      h('div', { style: { fontWeight: 800, marginBottom: '10px' } }, t('pause.note')),
+      h('div', { style: { fontWeight: 600, marginBottom: '10px' } }, t('pause.note')),
       settingsPanel(app, { compact: true }),
       h('div.row', { style: { marginTop: '16px', flexWrap: 'wrap' } },
         h('button.btn.green', { on: { click: () => this.hide() } }, icon('play'), t('pause.resume')),

@@ -1562,7 +1562,7 @@ export class GameClient {
     const me = this.mine;
     const show = this.myScene === 'jail' && this.view === 'jail' && !!me && !this.cutscene.active && !this.cutscene.choosing;
     let text = !show ? '' : me.eliminated ? t('jail.bannerForever') : t('jail.banner', { d: me.jailUntil || this.state?.day || 1 });
-    if (show && this.state?.fast && !me.eliminated) text += ` · ${t('jail.fast')}`;
+    if (show && this.state?.fast && !me.eliminated) text += ` (${t('jail.fast')})`;
     if (text !== this.jailBannerText) {
       this.jailBannerText = text;
       this.jailBanner.textContent = text;

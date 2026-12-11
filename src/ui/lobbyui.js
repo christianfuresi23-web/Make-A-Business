@@ -40,13 +40,13 @@ export class LobbyUI {
       ? h('div.code', room.code)
       : h('div.code.off', room.opening ? t('net.opening') : t('lobby.offline'));
     put(this.codeBox,
-      h('div.row', h('h2', { style: { margin: 0, fontSize: '26px' } }, icon('van'), ' ', t('lobby.title')), h('div.grow'), h('span', { style: { fontWeight: 900 } }, t('hud.day', { d: st.day }))),
-      h('div', { style: { fontWeight: 800, fontSize: '14px' } }, t('lobby.code')),
+      h('div.row', h('h2', { style: { margin: 0, fontSize: '26px' } }, icon('van'), ' ', t('lobby.title')), h('div.grow'), h('span', { style: { fontWeight: 600 } }, t('hud.day', { d: st.day }))),
+      h('div', { style: { fontWeight: 600, fontSize: '14px' } }, t('lobby.code')),
       codeEl,
-      room.online ? h('div.row', h('div', { style: { fontSize: '13px', fontWeight: 800, flex: 1 } }, t('net.online')),
+      room.online ? h('div.row', h('div', { style: { fontSize: '13px', fontWeight: 600, flex: 1 } }, t('net.online')),
         h('button.btn.small.white', { on: { click: () => { navigator.clipboard?.writeText(room.code); c.toast(t('lobby.copied'), 'good'); } } }, icon('copy'), t('lobby.copy'))) : null,
-      !room.online && !room.opening && c.isHost ? h('div', { style: { fontSize: '13px', fontWeight: 800 } }, t('net.offline')) : null,
-      h('div', { style: { fontWeight: 900, marginTop: '8px' } }, t('lobby.players', { n: st.players.length })),
+      !room.online && !room.opening && c.isHost ? h('div', { style: { fontSize: '13px', fontWeight: 600 } }, t('net.offline')) : null,
+      h('div', { style: { fontWeight: 600, marginTop: '8px' } }, t('lobby.players', { n: st.players.length })),
       h('div.players', st.players.map((p) => h(`div.pl${p.inVan ? '.van' : ''}${p.eliminated ? '.out' : ''}`,
         icon(p.bot ? 'bot' : p.inVan ? 'van' : 'user'), h('span.grow', p.name),
         p.host ? h('span.tag', t('lobby.host')) : null, p.bot ? h('span.tag', t('lobby.bot')) : null, p.eliminated ? h('span.tag', t('lobby.eliminated')) : null))),
@@ -54,7 +54,7 @@ export class LobbyUI {
         h('button.btn.small.white', { disabled: st.players.length >= MAX_PLAYERS, on: { click: () => c.action('addBot') } }, t('lobby.addBot')),
         h('button.btn.small.white', { disabled: !st.players.some((p) => p.bot), on: { click: () => c.action('removeBot') } }, t('lobby.removeBot')),
         h('button.btn.small.green', { on: { click: () => c.action('start') } }, icon('van'), t('lobby.start'))) : null,
-      h('div', { style: { marginTop: '10px', fontWeight: 800, fontSize: '14px' } }, c.myBiz() ? t('lobby.yourBiz', { b: t(`biz.${c.myBiz().type}`) }) : t('lobby.noBizYet')),
+      h('div', { style: { marginTop: '10px', fontWeight: 600, fontSize: '14px' } }, c.myBiz() ? t('lobby.yourBiz', { b: t(`biz.${c.myBiz().type}`) }) : t('lobby.noBizYet')),
     );
     put(clear(this.tokensBox), icon('coin'), ` ${c.app.profile.tokens}`);
     this.hint.textContent = me?.inVan ? t('lobby.inVan') : `${t('lobby.hint')}`;
@@ -87,7 +87,7 @@ export class LobbyUI {
     this.el.append(panel);
     this.side = panel;
     // 3D preview
-    const stage = new PreviewStage(canvas, { distance: 3.6, height: 0.35, target: new THREE.Vector3(0, 0.95, 0), fov: 34, ground: '#8e7dbe', bg: '#d7c8ff' });
+    const stage = new PreviewStage(canvas, { distance: 3.6, height: 0.35, target: new THREE.Vector3(0, 0.95, 0), fov: 34, ground: '#9aa3a8', bg: '#d5dbdf' });
     const ch = new Character(prof.appearance, { outline: true });
     stage.setObject(ch.root);
     stage.autoRotate = true;
@@ -175,7 +175,7 @@ export class LobbyUI {
           h('div.row', h('div.ico', icon(it.icon)), h('div.grow'), h('div.tokens', { style: { fontSize: '16px', padding: '4px 10px' } }, `${it.cost} `, icon('coin'))),
           h('div.nm', t(`item.${it.id}`)),
           h('div.ds', t(`item.${it.id}.d`)),
-          h('div.row', h('span', { style: { fontWeight: 800, fontSize: '13px' } }, t('shop.owned', { n: owned })), h('div.grow'),
+          h('div.row', h('span', { style: { fontWeight: 600, fontSize: '13px' } }, t('shop.owned', { n: owned })), h('div.grow'),
             h('button.btn.small.green', {
               disabled: prof.tokens < it.cost,
               on: {
@@ -194,7 +194,7 @@ export class LobbyUI {
       }
     };
     render();
-    panel.append(h('h2', icon('vending'), ' ', t('shop.title')), h('div', { style: { fontWeight: 800, marginBottom: '10px' } }, t('shop.info')),
+    panel.append(h('h2', icon('vending'), ' ', t('shop.title')), h('div', { style: { fontWeight: 600, marginBottom: '10px' } }, t('shop.info')),
       h('div.scroll', grid),
       h('div.row', { style: { marginTop: '12px' } }, tok, h('div.grow'), h('button.btn.green', { on: { click: () => this.closeSide() } }, t('wardrobe.done'))));
     this.el.append(panel);

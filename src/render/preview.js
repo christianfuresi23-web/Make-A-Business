@@ -16,7 +16,7 @@ function sharedRenderer() {
 }
 
 export class PreviewStage {
-  constructor(canvas, { distance = 30, height = 14, target = new THREE.Vector3(0, 2.5, 0), fov = 38, ground = '#a7c957', bg = '#bfe3ff' } = {}) {
+  constructor(canvas, { distance = 30, height = 14, target = new THREE.Vector3(0, 2.5, 0), fov = 38, ground = '#8ea56b', bg = '#c9d6df' } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.renderer = sharedRenderer();

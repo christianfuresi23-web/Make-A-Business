@@ -226,7 +226,7 @@ export function glow(color, intensity = 1.6) {
 }
 
 /** Text drawn on a canvas, used for shop signs and name tags. */
-export function textTexture(lines, { w = 512, h = 128, bg = '#ffd23f', fg = '#1b1530', font = '"Archivo Variable", "Arial Black", sans-serif', border = '#1b1530', radius = 26, size = null } = {}) {
+export function textTexture(lines, { w = 512, h = 128, bg = '#e0a32b', fg = '#1b1f23', font = '"Barlow Condensed", "Arial Narrow", sans-serif', border = '#1b1f23', radius = 12, size = null } = {}) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
@@ -234,7 +234,7 @@ export function textTexture(lines, { w = 512, h = 128, bg = '#ffd23f', fg = '#1b
     g.fillStyle = bg;
     roundRect(g, 4, 4, w - 8, h - 8, radius);
     g.fill();
-    if (border) { g.lineWidth = 8; g.strokeStyle = border; g.stroke(); }
+    if (border) { g.lineWidth = 4; g.strokeStyle = border; g.stroke(); }
   }
   g.fillStyle = fg;
   g.textAlign = 'center';
@@ -243,8 +243,8 @@ export function textTexture(lines, { w = 512, h = 128, bg = '#ffd23f', fg = '#1b
   const fs = size || Math.floor((h * 0.62) / arr.length);
   arr.forEach((line, i) => {
     let s = fs;
-    g.font = `900 semi-condensed ${s}px ${font}`;
-    while (g.measureText(line).width > w - 40 && s > 10) { s -= 2; g.font = `900 semi-condensed ${s}px ${font}`; }
+    g.font = `600 ${s}px ${font}`;
+    while (g.measureText(line).width > w - 40 && s > 10) { s -= 2; g.font = `600 ${s}px ${font}`; }
     g.fillText(line, w / 2, (h / (arr.length + 1)) * (i + 1) + (arr.length === 1 ? 2 : 0));
   });
   const tex = new THREE.CanvasTexture(c);
@@ -278,8 +278,8 @@ export function plateTexture(lines, { w = 512, h = 128, bg = '#1f3b5a', fg = '#f
   const main = size || Math.floor(h * (arr.length > 1 ? 0.42 : 0.56));
   arr.forEach((line, i) => {
     let fs = i === 0 ? main : Math.floor(main * 0.5);
-    const wt = i === 0 ? weight : 500;
-    const font = (px) => `${wt} ${i === 0 ? 'semi-condensed' : 'normal'} ${px}px "Archivo Variable", "Segoe UI", sans-serif`;
+    // Barlow is drawn from road signage: condensed for the name, regular width for the small line
+    const font = (px) => (i === 0 ? `${weight >= 700 ? 600 : 500} ${px}px "Barlow Condensed", "Arial Narrow", sans-serif` : `500 ${px}px Barlow, "Segoe UI", sans-serif`);
     g.font = font(fs);
     while (g.measureText(line).width > maxW && fs > 8) { fs -= 2; g.font = font(fs); }
     const y = arr.length === 1 ? h / 2 + fs * 0.04 : i === 0 ? h * 0.4 : h * 0.76;
@@ -309,57 +309,60 @@ function luminance(hex) {
 }
 
 /**
- * A shop sign: a lit board with the business icon and two lines of text, drawn sharp (1536x256).
- * lines: [name, owner line]; bg: board colour; iconName: icon from ui/icons.js.
+ * A shop sign: a painted fascia board with the business mark and two lines of text, drawn sharp (1536x256).
+ * lines: [name, owner line]; bg: board colour; iconName: icon from ui/icons.js; trim: colour of the inset rule.
  */
-export function signTexture(lines, { bg = '#a47148', fg = null, iconName = null, border = '#1b1530', trim = null } = {}) {
+export function signTexture(lines, { bg = '#8c5a33', fg = null, iconName = null, border = '#1b1f23', trim = null } = {}) {
   const W = 1536, H = 256;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
-  const text = fg || (luminance(bg) > 0.55 ? '#1b1530' : '#ffffff');
+  const light = luminance(bg) > 0.55;
+  const text = fg || (light ? '#1b1f23' : '#f7f4ec');
   const draw = () => {
     const g = c.getContext('2d');
     g.clearRect(0, 0, W, H);
-    // board with a dark rim, a soft top light and an inner bevel
-    g.fillStyle = border; roundRect(g, 0, 0, W, H, 46); g.fill();
-    const grd = g.createLinearGradient(0, 12, 0, H - 12);
+    // a thin dark edge, the painted face (a touch lighter at the top), a fine inset rule
+    g.fillStyle = border; roundRect(g, 0, 0, W, H, 16); g.fill();
     const base = new THREE.Color(bg);
-    grd.addColorStop(0, `#${base.clone().lerp(new THREE.Color('#ffffff'), 0.22).getHexString()}`);
-    grd.addColorStop(0.55, `#${base.getHexString()}`);
-    grd.addColorStop(1, `#${base.clone().lerp(new THREE.Color('#000000'), 0.18).getHexString()}`);
-    g.fillStyle = grd; roundRect(g, 12, 12, W - 24, H - 24, 36); g.fill();
-    g.lineWidth = 6; g.strokeStyle = trim || 'rgba(255,255,255,0.35)'; roundRect(g, 24, 24, W - 48, H - 48, 28); g.stroke();
-    // icon badge on the left
-    let x0 = 60;
+    const grd = g.createLinearGradient(0, 8, 0, H - 8);
+    grd.addColorStop(0, `#${base.clone().lerp(new THREE.Color('#ffffff'), 0.07).getHexString()}`);
+    grd.addColorStop(1, `#${base.clone().lerp(new THREE.Color('#000000'), 0.12).getHexString()}`);
+    g.fillStyle = grd; roundRect(g, 8, 8, W - 16, H - 16, 11); g.fill();
+    g.lineWidth = 4; g.strokeStyle = trim || text; g.globalAlpha = trim ? 0.9 : 0.4;
+    roundRect(g, 24, 24, W - 48, H - 48, 6); g.stroke(); g.globalAlpha = 1;
+    // the business mark on a cream disc
+    let x0 = 64;
     if (iconName) {
       const img = iconImage(iconName, 256);
-      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(150, H / 2, 92, 0, Math.PI * 2); g.fill();
-      g.lineWidth = 10; g.strokeStyle = border; g.stroke();
-      if (img.complete && img.naturalWidth) g.drawImage(img, 150 - 66, H / 2 - 66, 132, 132);
+      g.fillStyle = light ? 'rgba(255,255,255,0.75)' : '#f4f1ea'; g.beginPath(); g.arc(150, H / 2, 80, 0, Math.PI * 2); g.fill();
+      if (img.complete && img.naturalWidth) g.drawImage(img, 150 - 58, H / 2 - 58, 116, 116);
       else img.addEventListener('load', () => { draw(); tex.needsUpdate = true; }, { once: true });
-      x0 = 262;
+      x0 = 256;
     }
-    const cx = (x0 + W - 60) / 2, maxW = W - 60 - x0 - 30;
+    const cx = (x0 + W - 64) / 2, maxW = W - 64 - x0 - 30;
     const [l1, l2] = lines;
-    // main line: big letters with an outline and a drop shadow
-    let fs = 118;
-    g.font = `900 semi-condensed ${fs}px "Archivo Variable", "Arial Black", sans-serif`;
-    while (g.measureText(l1).width > maxW && fs > 40) { fs -= 4; g.font = `900 semi-condensed ${fs}px "Archivo Variable", "Arial Black", sans-serif`; }
+    // main line: raised letters, a soft shadow under them, no outline
+    let fs = 150;
+    const big = (px) => `600 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    g.letterSpacing = '4px';
+    g.font = big(fs);
+    while (g.measureText(l1).width > maxW && fs > 40) { fs -= 4; g.font = big(fs); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const y1 = l2 ? H * 0.42 : H / 2 + 4;
-    g.lineJoin = 'round';
-    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillText(l1, cx + 5, y1 + 7);
-    if (text === '#ffffff') { g.lineWidth = 14; g.strokeStyle = border; g.strokeText(l1, cx, y1); }
-    g.fillStyle = text; g.fillText(l1, cx, y1);
+    g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowOffsetY = 4; g.shadowBlur = 6;
+    g.fillStyle = text; g.fillText(l1, cx + 2, y1);
+    g.shadowColor = 'transparent'; g.shadowOffsetY = 0; g.shadowBlur = 0;
+    g.letterSpacing = '0px';
     if (l2) {
-      let f2 = 62;
-      g.font = `700 ${f2}px "Archivo Variable", "Segoe UI", sans-serif`;
-      while (g.measureText(l2).width > maxW && f2 > 22) { f2 -= 2; g.font = `700 ${f2}px "Archivo Variable", "Segoe UI", sans-serif`; }
-      g.globalAlpha = 0.92;
-      g.fillStyle = text; g.fillText(l2, cx, H * 0.77);
+      let f2 = 58;
+      const small = (px) => `500 ${px}px Barlow, "Segoe UI", sans-serif`;
+      g.font = small(f2);
+      while (g.measureText(l2).width > maxW && f2 > 22) { f2 -= 2; g.font = small(f2); }
+      g.globalAlpha = 0.86;
+      g.fillStyle = text; g.fillText(l2, cx, H * 0.79);
       g.globalAlpha = 1;
     }
   };
