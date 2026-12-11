@@ -104,6 +104,37 @@ export function businessColliders(plot) {
   ];
 }
 
+/** Which side of a building faces the closest street ('n' | 's' | 'w' | 'e'): its front door goes there. */
+export function buildingFace(blk, bd) {
+  const dists = [['n', bd.z0 - blk.z0], ['s', blk.z1 - bd.z1], ['w', bd.x0 - blk.x0], ['e', blk.x1 - bd.x1]];
+  let best = dists[0];
+  for (const d of dists) if (d[1] < best[1]) best = d;
+  return best[0];
+}
+
+const FACE_NORMAL = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+
+/**
+ * Every house (residential building with a roof) with its front door: the door on the facade (x, z), the point
+ * in front of it on the path (fx, fz), the outward normal (nx, nz) and the way you face when you walk out (ry).
+ */
+export function cityHouses(blocks) {
+  const out = [];
+  for (const blk of blocks) {
+    if (blk.kind !== 'residential') continue;
+    for (const bd of blk.buildings) {
+      if (!bd.roof) continue;
+      const face = buildingFace(blk, bd);
+      const [nx, nz] = FACE_NORMAL[face];
+      const cx = (bd.x0 + bd.x1) / 2, cz = (bd.z0 + bd.z1) / 2;
+      const x = nx ? (nx > 0 ? bd.x1 : bd.x0) : cx;
+      const z = nz ? (nz > 0 ? bd.z1 : bd.z0) : cz;
+      out.push({ id: out.length + 1, x, z, fx: x + nx * 1.0, fz: z + nz * 1.0, nx, nz, ry: Math.atan2(nx, nz), face, h: bd.h });
+    }
+  }
+  return out;
+}
+
 const KIND_PALETTE = {
   downtown: ['#9fb4c7', '#c9d6df', '#7d8fa3', '#b8c5d6', '#e3d5ca', '#a3b18a'],
   residential: ['#f4a261', '#e9c46a', '#f6bd60', '#f7ede2', '#84a59d', '#f28482', '#cdb4db'],
@@ -316,9 +347,20 @@ export function generateCity(seed = 1234) {
   const gblk = blocks.find((b) => b.kind === 'industrial') || blocks[0];
   const gnode = edgeMid[`${gblk.i},${gblk.j},n`];
   const garage = { x: nodes[gnode][0], z: nodes[gnode][1], node: gnode, block: { x0: gblk.x0, z0: gblk.z0, x1: gblk.x1, z1: gblk.z1 } };
-  const city = { seed, blocks, plots, colliders, nodes, adj, station, drops, garage, half: HALF };
+  const houses = cityHouses(blocks);
+  for (const hs of houses) hs.node = nearestNodeIn(nodes, hs.fx, hs.fz);
+  const city = { seed, blocks, plots, colliders, nodes, adj, station, drops, garage, houses, half: HALF };
   buildGrids(city);
   return city;
+}
+
+function nearestNodeIn(nodes, x, z) {
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < nodes.length; i++) {
+    const d = (nodes[i][0] - x) ** 2 + (nodes[i][1] - z) ** 2;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
 }
 
 // ---------- spatial queries

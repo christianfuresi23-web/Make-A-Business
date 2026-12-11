@@ -53,14 +53,15 @@ export const JobsMixin = {
     }
   },
 
-  /** One big job a day: break in somewhere, then take the loot to a buyer. */
+  /** One big job a day: a house with a vault (pick the door lock, crack the vault), then the loot goes to a buyer. */
   makeBigJob(p = null) {
+    const house = this.rng.pick(this.city.houses);
+    // the buyer waits somewhere else in town, not round the corner
     const drops = this.city.drops;
-    const site = this.rng.pick(drops);
     let drop = this.rng.pick(drops);
-    for (let i = 0; i < 10 && drop === site; i++) drop = this.rng.pick(drops);
+    for (let i = 0; i < 12 && dist(drop.x, drop.z, house.x, house.z) < 120; i++) drop = this.rng.pick(drops);
     return {
-      id: this.newId('G'), big: true, kind: this.rng.pick(BIG_JOB.kinds), site: site.id, drop: drop.id,
+      id: this.newId('G'), big: true, kind: this.rng.pick(BIG_JOB.kinds), house: house.id, drop: drop.id,
       reward: Math.round((this.rng.int(...BIG_JOB.reward) * (p ? this.jobMult(p) : 1)) / 100) * 100, days: 3,
     };
   },

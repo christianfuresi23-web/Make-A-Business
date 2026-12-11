@@ -5,7 +5,7 @@ import { icon, starIcons } from './icons.js';
 import { appIcon } from './appicons.js';
 import { t, tPool } from '../i18n.js';
 import { formatMoney, formatClock } from '../util.js';
-import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2, CAR_TUNE, POLICE, CAR_MODELS, CAR_TRADE_IN, TAX, LUXURY, UNLOCK, EXHAUST } from '../config.js';
+import { BUSINESS_TYPES, DECOR, LEVELS, SHOP_ITEMS, PLAYER_BUFFS, GUARD_COST_PER_DAY, ALARM_COST, PRICE_MIN, PRICE_MAX, HACK_PACKAGES, CAR, DELIVERY, BRANCH, FLOOR2, CAR_TUNE, POLICE, CAR_MODELS, CAR_TRADE_IN, TAX, LUXURY, UNLOCK, EXHAUST, DARK_WEB, HEIST } from '../config.js';
 import { makeCar } from '../render/props.js';
 import { TUNE_STATS, carStats, tuneCost, kmh, zeroTo50, brakeFrom60, normTune, carModel } from '../sim/carstats.js';
 import * as E from '../sim/economy.js';
@@ -27,6 +27,7 @@ const APPS = [
   { id: 'garage', icon: 'car', color: '#ffd6cc' },
   { id: 'orders', icon: 'courier', color: '#cdeffd' },
   { id: 'realestate', icon: 'branch', color: '#e2f0cb' },
+  { id: 'dark', icon: 'lockpick', color: '#141416' },
 ];
 
 export class Phone {
@@ -95,13 +96,14 @@ export class Phone {
       reviews: [me.biz?.nReviews, me.biz?.rating, me.biz?.reviews?.length],
 
       map: [],
-      jobs: [me.contract, me.offers, me.channel?.kind, me.bigOffer, !!me.branch],
+      jobs: [me.contract, me.offers, me.channel?.kind, me.bigOffer, !!me.branch, me.dark],
       bag: [c.app.profile.items, me.buffs, me.shoesDay, me.maskDay, me.lawyerShield, c.phase],
       city: [(st.biz || []).map((x) => [x.id, x.level, x.pausedUntil, x.ownerOnline, x.price, x.ownerName])],
       garage: [me.carOwned, me.carColor, me.car?.hp, me.money, this.carColor, b.type, me.carTune, me.carModel, this.carPick, me.carUnlocked, Math.floor(me.carKm || 0), this.carConfirm, me.carExhaust],
       prices: [b.priceMult, b.type, b.luxury, me.biz?.receipts, me.biz?.unprinted],
       orders: [me.orders, me.rides, me.breakdown, me.deals, me.order, b.type],
       realestate: [me.branch, me.money, (st.biz || []).map((x) => x.plot), this.rePlot, b.type],
+      dark: [me.dark, me.money, me.contract?.big],
     }[this.app];
     return `${this.app}|${JSON.stringify(k)}`;
   }
@@ -122,7 +124,7 @@ export class Phone {
       return;
     }
     const app = APPS.find((a) => a.id === this.app);
-    const body = h('div.body');
+    const body = h(`div.body${app.id === 'dark' ? '.darkweb' : ''}`);
     scr.append(h('div.head', h('button.btn.small.white', { on: { click: () => this.go(null) } }, icon('back')), h('h3', appIcon(app.id, 28), ' ', t(`app.${app.id}`)), h('div.grow'),
       h('button.btn.small.white', { on: { click: () => this.close() } }, icon('close'))), body);
     const fn = this[`app_${this.app}`];
@@ -505,9 +507,9 @@ export class Phone {
       body.append(h('div.card.hl', { style: { background: '#ffe1e8' } },
         h('div', { style: { fontWeight: 900 } }, icon('loot'), ' ', `${t('big.active')}: ${t(`big.${ct.kind}`)}`),
         h('div', { style: { fontWeight: 900, fontSize: '22px' } }, formatMoney(ct.reward)), bigWarn,
-        h('div', { style: { fontSize: '13px', fontWeight: 800, marginTop: '6px', opacity: ct.hacked ? 0.5 : 1 } }, ct.hacked ? [icon('check'), ' '] : null, t('big.step1')),
-        h('div', { style: { fontSize: '13px', fontWeight: 800, marginTop: '4px' } }, t('big.step2')),
-        h('div.row', { style: { marginTop: '8px' } }, h('div.grow'), h('button.btn.small.red', { on: { click: () => c.action('abandon') } }, t('jobs.abandon')))));
+        bigSteps(ct).map(([k, done, p]) => h('div', { style: { fontSize: '13px', fontWeight: 800, marginTop: '5px', opacity: done ? 0.5 : 1 } }, done ? [icon('check'), ' '] : null, t(k, p))),
+        h('div', { style: { fontSize: '12px', fontWeight: 800, marginTop: '6px' } }, icon('lockpick'), ' ', t('big.tools', { n: me.dark?.picks || 0 }), me.dark?.pc ? [' · ', icon('gamingpc'), ' ', t('dark.pc')] : null),
+        h('div.row', { style: { marginTop: '8px' } }, h('button.btn.small.white', { on: { click: () => this.go('dark') } }, t('big.openDark')), h('div.grow'), h('button.btn.small.red', { on: { click: () => c.action('abandon') } }, t('jobs.abandon')))));
     } else if (me.bigOffer) {
       const o = me.bigOffer;
       body.append(h('h3', { style: { margin: '4px 0 0', fontFamily: 'var(--font-title)' } }, icon('loot'), ' ', t('big.title')));
@@ -564,6 +566,29 @@ export class Phone {
     void saveProfile;
   }
 
+  app_dark(body) {
+    const c = this.c, me = c.mine;
+    if (!me) return;
+    const d = me.dark || {};
+    body.append(h('div.dw-head', h('div.dw-url', icon('lock'), ' hx7q2mvb4ksd.onion'), h('div.dw-note', t('dark.note'))));
+    const row = (id, ic, price, info, action) => h('div.dw-item',
+      h('div.dw-ico', icon(ic)),
+      h('div.dw-txt', h('div.dw-nm', t(`dark.${id}`)), h('div.dw-ds', t(`dark.${id}.d`, { a: HEIST.alarmPhone, b: HEIST.alarmPc, s: HEIST.crackPc, n: DARK_WEB.disablerUses })), info),
+      h('div.dw-side', h('div.dw-price', formatMoney(price)), action));
+    const buy = (item, can) => h('button.dw-buy', { disabled: !can, on: { click: () => c.action('darkBuy', { item }) } }, t('dark.buy'));
+    const owned = h('span.dw-owned', icon('check'), ' ', t('dark.owned'));
+    body.append(row('pick', 'lockpick', DARK_WEB.pick, h('div.dw-info', t('dark.picks', { n: d.picks || 0, m: DARK_WEB.maxPicks })),
+      buy('pick', (d.picks || 0) < DARK_WEB.maxPicks && me.money >= DARK_WEB.pick)));
+    body.append(row('pc', 'gamingpc', DARK_WEB.pc, null, d.pc ? owned : buy('pc', me.money >= DARK_WEB.pc)));
+    const dis = d.disabler
+      ? h('div.dw-info', t('dark.left', { n: d.left ?? 0, m: DARK_WEB.disablerUses }), h('label.dw-switch',
+        h('input', { type: 'checkbox', checked: !!d.disablerOn, on: { change: (e) => c.action('darkToggle', { on: e.target.checked }) } }),
+        h('span', t(d.disablerOn ? 'dark.on' : 'dark.off'))))
+      : null;
+    body.append(row('disabler', 'alarmkit', DARK_WEB.disabler, dis, d.disabler ? owned : buy('disabler', me.money >= DARK_WEB.disabler)));
+    body.append(h('div.dw-foot', t('dark.foot')));
+  }
+
   app_city(body) {
     const c = this.c, st = c.state, mine = c.myBiz();
     for (const b of st.biz) {
@@ -578,4 +603,14 @@ export class Phone {
         h('div', { style: { fontSize: '12px', fontWeight: 700, opacity: 0.8 } }, t(`bizd.${b.type}`))));
     }
   }
+}
+
+/** The big job's steps for the jobs app: [key, done, params]. */
+function bigSteps(ct) {
+  return [
+    ['big.step1', !!ct.doorOpen],
+    ['big.step2', !!ct.vaultOpen, { s: HEIST.crackPhone }],
+    ['big.step3', !!ct.hacked],
+    ['big.step4', false],
+  ];
 }

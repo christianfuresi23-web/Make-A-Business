@@ -186,6 +186,81 @@ export function castConcreteTex(base = '#a19d96') {
   });
 }
 
+/** Wooden floor boards (14 cm wide, staggered joints). One repeat = 2 m. Returns { map, bump }. */
+export function woodFloorTex(base = '#a87a50') {
+  return once(`wood${base}`, () => {
+    const [c, g] = canvas(1024, 1024);
+    const [b, gb] = canvas(512, 512);
+    const r = rand(83);
+    const col = new THREE.Color(base);
+    gb.fillStyle = '#ffffff'; gb.fillRect(0, 0, 512, 512);
+    const rows = 14, bh = 1024 / rows;
+    for (let j = 0; j < rows; j++) {
+      let x = -r() * 600;
+      while (x < 1024) {
+        const len = 380 + r() * 520;
+        const tone = col.clone().offsetHSL((r() - 0.5) * 0.015, (r() - 0.5) * 0.08, (r() - 0.5) * 0.09);
+        g.fillStyle = `#${tone.getHexString()}`;
+        g.fillRect(x, j * bh, len, bh);
+        // grain: long thin streaks along the board, a knot now and then
+        for (let k = 0; k < 26; k++) {
+          const y = j * bh + r() * bh;
+          g.fillStyle = r() < 0.5 ? 'rgba(40,22,10,0.10)' : 'rgba(255,235,210,0.07)';
+          g.fillRect(x, y, len, 0.8 + r() * 1.6);
+        }
+        if (r() < 0.25) {
+          const kx = x + r() * len, ky = j * bh + bh * (0.3 + r() * 0.4);
+          const grd = g.createRadialGradient(kx, ky, 0, kx, ky, 9);
+          grd.addColorStop(0, 'rgba(50,28,12,0.45)'); grd.addColorStop(1, 'rgba(50,28,12,0)');
+          g.fillStyle = grd; g.fillRect(kx - 10, ky - 10, 20, 20);
+        }
+        g.fillStyle = 'rgba(30,16,8,0.55)';
+        g.fillRect(x, j * bh, 2, bh);
+        gb.fillStyle = '#5a5a5a';
+        gb.fillRect(x / 2, (j * bh) / 2, 1.5, bh / 2);
+        x += len;
+      }
+      g.fillStyle = 'rgba(30,16,8,0.5)';
+      g.fillRect(0, j * bh, 1024, 2);
+      gb.fillStyle = '#4a4a4a';
+      gb.fillRect(0, (j * bh) / 2, 512, 1.5);
+    }
+    return { map: finish(c), bump: finish(b, false) };
+  });
+}
+
+/** Short-pile carpet. One repeat = 1.5 m. */
+export function carpetTex(base = '#9a8c7c') {
+  return once(`carpet${base}`, () => {
+    const [c, g] = canvas(512, 512);
+    const r = rand(91);
+    g.fillStyle = base; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 26000; i++) {
+      g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.08)';
+      g.fillRect(r() * 512, r() * 512, 1, 1 + r() * 1.5);
+    }
+    return finish(c);
+  });
+}
+
+/** Painted plaster: almost flat, a faint roller texture. One repeat = 2 m. */
+export function plasterTex(paint = '#ece6dc') {
+  return once(`plaster${paint}`, () => {
+    const [c, g] = canvas(512, 512);
+    const r = rand(97);
+    g.fillStyle = paint; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 40; i++) {
+      const x = r() * 512, y = r() * 512, rad = 30 + r() * 90;
+      const grd = g.createRadialGradient(x, y, 0, x, y, rad);
+      grd.addColorStop(0, r() < 0.5 ? 'rgba(0,0,0,0.025)' : 'rgba(255,255,255,0.03)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    for (let i = 0; i < 9000; i++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.04)'; g.fillRect(r() * 512, r() * 512, 1, 1); }
+    return finish(c);
+  });
+}
+
 /**
  * A box from min/max corners whose UVs are its world coordinates divided by `tile` (metres per texture
  * repeat): neighbouring boxes line up and nothing stretches.

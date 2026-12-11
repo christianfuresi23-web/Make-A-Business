@@ -5,7 +5,7 @@ import {
   RIDE_SECONDS, PICKUP_SECONDS, QUOTA, BUSINESS_TYPES, BUSINESS_IDS, BOT_BUSINESS_IDS, DECOR, LEVELS, SHOP_ITEMS,
   PLAYER_BUFFS, LOOT_TABLE, HACK_PACKAGES, HACK_CLIENTS, ARREST_DAYS, CRIME, POLICE, TOKENS_PER_BUSINESSMAN,
   ALARM_COST, BOT_NAMES, NPC_NAMES, COSMETICS, DEFAULT_APPEARANCE, BILL_PERIOD_DAYS, CAR, STUN, MECH, DEAL, CAR_TUNE,
-  CAR_MODELS, CAR_TRADE_IN, TAX, XP, LUXURY, BIG_JOB, UNLOCK, EXHAUST,
+  CAR_MODELS, CAR_TRADE_IN, TAX, XP, LUXURY, UNLOCK, EXHAUST,
 } from '../config.js';
 import * as E from './economy.js';
 import {
@@ -15,6 +15,7 @@ import {
 import { LOBBY, vanSeat, BAT_RACK } from './lobbylayout.js';
 import { JAIL, cellCenter } from './jaillayout.js';
 import { JobsMixin } from './jobs.js';
+import { HeistMixin, newDark } from './heist.js';
 import { TUNE_STATS, normTune, tuneCost, carModel } from './carstats.js';
 import { Rng, dist, dist2, clamp, round2 } from '../util.js';
 import { poolSize } from '../i18n.js';
@@ -79,6 +80,7 @@ export class GameServer {
     const p = c.pid && this.players.get(c.pid);
     if (!p) return;
     p.conn = null; p.connected = false; p.inVan = false; p.channel = null;
+    if (p.pick) this.actPickStop(p);
     const b = this.bizOf(p);
     if (b) { b.ownerOnline = false; this.kickQueue(b); }
     this.toastAll('toast.left', { n: p.name });
@@ -169,6 +171,7 @@ export class GameServer {
       channel: null, buffs: {}, lawyerShield: false, maskDay: 0, shoesDay: 0, today: newToday(), boughtFrom: [],
       jailT: 0, cont: false, meDirty: true, meT: 0, tokens: 0, debt: 0, pendingElim: null, elimReason: null,
       car: null, inCar: null, stunUntil: 0, grabbedBy: null, grabbing: null, grabT: 0, bat: false, swingT: 0, jailUntil: 0, chatT: 0, cell: 0,
+      dark: newDark(), pick: null, house: null,
       botKind: bot ? this.rng.float(0.45, 0.95) : 0, botDelay: bot ? this.rng.float(2.2, 4.2) : 0,
     };
     this.players.set(p.id, p);
@@ -349,12 +352,24 @@ export class GameServer {
         p.meDirty = true;
         break;
       }
-      case 'abandon': p.contract = null; p.hasPackage = false; p.meDirty = true; break;
+      case 'abandon':
+        if (p.pick) this.actPickStop(p);
+        if (p.scene === 'house') this.leaveHouse(p);
+        p.contract = null; p.hasPackage = false; p.meDirty = true;
+        break;
       case 'acceptBig':
         if (p.contract || !p.bigOffer || p.eliminated) return;
         p.contract = { ...p.bigOffer, hacked: false }; p.bigOffer = null; p.meDirty = true;
         break;
       case 'deliver': this.actDeliver(p); break;
+      case 'darkBuy': this.actDarkBuy(p, msg.item); break;
+      case 'darkToggle': this.actDarkToggle(p, msg.on); break;
+      case 'pickStart': this.actPickStart(p); break;
+      case 'pickPin': this.actPickPin(p, !!msg.ok); break;
+      case 'pickStop': this.actPickStop(p); break;
+      case 'houseEnter': this.actHouseEnter(p); break;
+      case 'houseExit': this.actHouseExit(p); break;
+      case 'loot': this.actLoot(p); break;
       case 'continue': p.cont = true; break;
       case 'newBiz': this.actNewBusiness(p); break;
       default: break;
@@ -713,10 +728,12 @@ export class GameServer {
       let total = b.alarm ? CRIME.robTimeAlarm : CRIME.robTime;
       if ((p.buffs.lockpick || 0) >= this.day) total *= 0.6;
       b.robbery = { pid: p.id };
-      p.channel = { kind: 'rob', target: b.id, t: 0, total };
+      // the alarm disabler from the Dark Web: no alarm, nobody calls the police (one of its 3 uses a day)
+      const quiet = this.useDisabler(p);
+      p.channel = { kind: 'rob', target: b.id, t: 0, total, quiet };
       const owner = this.players.get(b.ownerId);
-      if (owner) { this.toast(owner, 'toast.robbingYou', {}, 'bad'); this.sfx(owner, 'alarm'); }
-      if (b.alarm) {
+      if (owner) { this.toast(owner, 'toast.robbingYou', {}, 'bad'); if (!quiet) this.sfx(owner, 'alarm'); }
+      if (b.alarm && !quiet) {
         this.setWanted(p, 3, 'robbery');
         this.toast(p, 'toast.alarm', {}, 'bad');
         this.sfx(p, 'alarm');
@@ -736,12 +753,8 @@ export class GameServer {
       if (!n || n.job !== 'buyer' || p.inCar || dist(p.x, p.z, n.x, n.z) > 2.8) return;
       if (!(p.deals || []).some((d) => d.id === n.id)) return;
       p.channel = { kind: 'deal', target: n.id, t: 0, total: DEAL.time };
-    } else if (msg.kind === 'heist') {
-      const ct = p.contract;
-      if (!ct?.big || ct.hacked || p.inCar) return;
-      const site = this.city.drops.find((d) => d.id === ct.site);
-      if (!site || dist(p.x, p.z, site.x, site.z) > 4) { this.toast(p, 'toast.tooFar', {}, 'bad'); return; }
-      p.channel = { kind: 'heist', target: ct.id, t: 0, total: BIG_JOB.time };
+    } else if (msg.kind === 'crack') {
+      if (!this.crackStart(p, msg)) return;
     } else if (msg.kind === 'hack') {
       if (!p.contract || p.contract.big || p.contract.hacked || p.hasPackage) return;
       if (this.underSurveillance(p)) return;
@@ -933,7 +946,7 @@ export class GameServer {
     this.cars.clear();
     for (const p of this.players.values()) {
       p.today = newToday(); p.wanted = 0; p.loot = 0; p.hasPackage = false; p.contract = null; p.channel = null;
-      p.cont = false; p.boughtFrom = []; p.crimeDays = 0; p.jailT = 0; p.inCar = null; p.stunUntil = 0;
+      p.cont = false; p.boughtFrom = []; p.crimeDays = 0; p.jailT = 0; p.inCar = null; p.stunUntil = 0; p.pick = null; p.house = null;
       if (!(p.connected || p.bot) || p.eliminated) continue;
       p.inVan = false;
       p.today.startClock = DAY_START_MIN;
@@ -984,6 +997,7 @@ export class GameServer {
     this.updatePolice(dt);
     this.updateWanted(dt);
     this.updateJail(dt);
+    this.tickHeist(dt);
     this.updateOffers(dt);
     this.tickJobs(dt);
     if (this.clock >= DAY_END_MIN) this.endDay();
@@ -999,6 +1013,8 @@ export class GameServer {
     for (const b of this.biz.values()) { this.kickQueue(b); b.robbery = null; }
     this.police = [];
     for (const p of this.players.values()) {
+      p.pick = null;
+      if (p.scene === 'house') this.leaveHouse(p);
       if (p.inCar) { const c = this.cars.get(p.inCar); if (c) { c.driver = null; c.v = 0; p.carHp = c.hp; } p.inCar = null; }
       if (p.grabbing) this.releaseGrab(p);
     }
@@ -1130,7 +1146,7 @@ export class GameServer {
         id: p.id, profileId: p.profileId, name: p.name, app: p.app, bot: p.bot, money: p.pendingElim && p.bot ? START_MONEY : p.money,
         bizId: p.pendingElim ? null : p.bizId, eliminated: p.eliminated || (!!p.pendingElim && !p.bot), buffs: p.buffs,
         lawyerShield: p.lawyerShield, botKind: p.botKind, botDelay: p.botDelay, tokens: p.tokens || 0, debt: p.pendingElim ? 0 : p.debt || 0,
-        car: p.car, carHp: p.carHp ?? 100, jailUntil: p.jailUntil || 0,
+        car: p.car, carHp: p.carHp ?? 100, jailUntil: p.jailUntil || 0, dark: p.dark || null,
       })),
       biz: [...this.biz.values()].filter((b) => !this.players.get(b.ownerId)?.pendingElim).map((b) => ({
         id: b.id, type: b.type, ownerId: b.ownerId, plot: b.plot, level: b.level, decor: b.decor, priceMult: b.priceMult,
@@ -1444,7 +1460,7 @@ export class GameServer {
         if (!b) { this.cancelChannel(p); continue; }
         const [rx, rz] = plotToWorld(this.plotOf(b), ...BIZ.register);
         if (dist(p.x, p.z, rx, rz) > 3.4) { this.cancelChannel(p); continue; }
-        if (ch.t >= ch.total) this.completeRobbery(p, b);
+        if (ch.t >= ch.total) this.completeRobbery(p, b, ch.quiet);
       } else if (ch.kind === 'fix') {
         const k = this.bizOf(p)?.breakdown;
         if (!k || k.id !== ch.target || dist(p.x, p.z, k.x, k.z) > 4.6) { this.cancelChannel(p); continue; }
@@ -1457,18 +1473,10 @@ export class GameServer {
         const n = this.npcs.get(ch.target);
         if (!n || dist(p.x, p.z, n.x, n.z) > 3.4) { this.cancelChannel(p); continue; }
         if (ch.t >= ch.total) this.completeDeal(p, n);
-      } else if (ch.kind === 'heist') {
-        const ct = p.contract, site = ct && this.city.drops.find((d) => d.id === ct.site);
-        if (!site || dist(p.x, p.z, site.x, site.z) > 4.6) { this.cancelChannel(p); continue; }
-        if (p.wanted < BIG_JOB.stars && this.policeSees(p)) this.setWanted(p, BIG_JOB.stars, 'heist');
-        if (ch.t >= ch.total) {
-          // done: the alarm goes off, take the loot to the buyer
-          p.channel = null; ct.hacked = true; p.hasPackage = true;
-          this.setWanted(p, BIG_JOB.stars, 'heist');
-          this.toast(p, 'toast.heistDone', {}, 'bad');
-          this.sfx(p, 'alarm');
-          p.meDirty = true;
-        }
+      } else if (ch.kind === 'crack') {
+        // inside the house nobody sees you: no police while the vault is being cracked
+        if (!this.crackStillOk(p)) { this.cancelChannel(p); continue; }
+        if (ch.t >= ch.total) this.vaultOpened(p, ch.target === 'pc');
       } else if (ch.kind === 'hack') {
         if (dist(p.x, p.z, ch.ax, ch.az) > 2.5) { this.cancelChannel(p); continue; }
         ch.seenT = (ch.seenT || 0) - dt;
@@ -1527,7 +1535,7 @@ export class GameServer {
     return this.rng.chance(Math.min(0.92, chance));
   }
 
-  completeRobbery(p, b) {
+  completeRobbery(p, b, quiet = false) {
     p.channel = null;
     b.robbery = null;
     const amount = E.robberyAmount(b.register);
@@ -1543,18 +1551,21 @@ export class GameServer {
     }
     if (amount > 0) { this.toast(p, 'toast.robSuccess', { v: amount }, 'good'); this.sfx(p, 'steal'); }
     else this.toast(p, 'toast.robEmpty', {}, 'info');
-    this.setWanted(p, Math.max(2, p.wanted), 'robbery');
-    p.loot += amount;
+    // with the alarm switched off only an officer who sees you can still call it in
+    if (!quiet || this.policeSees(p)) this.setWanted(p, Math.max(2, p.wanted), 'robbery');
+    if (p.wanted > 0) p.loot += amount;
     this.stateDirty = true; p.meDirty = true;
   }
 
-  setWanted(p, level, crime) {
+  /** quiet: the caller has already told the player (the house alarm has its own toast and siren). */
+  setWanted(p, level, crime, quiet = false) {
     const was = p.wanted;
     p.wanted = Math.max(p.wanted, level);
     p.escapeT = 0;
     const days = crime === 'hack' ? (p.contract?.days || 1) : (ARREST_DAYS[crime] || 1);
     p.crimeDays = Math.max(p.crimeDays || 0, days);
-    if (was === 0) {
+    if (was === 0 && quiet) { p.spotted = false; p.wantedT = 0; }
+    else if (was === 0) {
       p.spotted = false; p.wantedT = 0;
       this.toast(p, 'toast.wanted', {}, 'bad');
       this.sfx(p, 'siren');
@@ -1565,6 +1576,7 @@ export class GameServer {
 
   /** Officers start the chase straight away; if nobody is close, a patrol car drops two officers nearby. */
   dispatchPolice(p) {
+    if (p.scene !== 'city') return; // inside a house: see stakeout()
     const want = Math.min(6, 1 + p.wanted);
     let chasers = this.police.filter((o) => o.target === p.id).length;
     const free = this.police.filter((o) => !o.target).sort((a, c) => dist2(a.x, a.z, p.x, p.z) - dist2(c.x, c.z, p.x, p.z));
@@ -1648,7 +1660,7 @@ export class GameServer {
         if (!t || !t.wanted || t.scene !== 'city' || t.jailT > 0) { o.target = null; o.state = 'patrol'; o.path = null; o.arrestT = 0; }
         else if (o.sees) t.spotted = true;
       }
-      if (!o.target) {
+      if (!o.target && !(o.state === 'stakeout' && this.time < (o.reactAt || 0))) {
         for (const p of wanted) {
           const chasers = this.police.filter((x) => x.target === p.id).length;
           if (chasers >= p.wanted * 2 + 1) continue;
@@ -1704,6 +1716,18 @@ export class GameServer {
         if (canArrest && d < POLICE.arrestRange + (tCar ? 1.4 : 0)) { o.arrestT += dt; if (o.arrestT >= POLICE.arrestTime) this.arrest(t); }
         else o.arrestT = Math.max(0, o.arrestT - dt);
         o.anim = moving ? 2 : 0;
+      } else if (o.state === 'stakeout') {
+        // called to a house alarm: jog over, then wait out front watching the door
+        o.inCar = false;
+        moving = this.moveAlong(o, POLICE.chaseSpeed * 0.75, dt);
+        if (!moving) {
+          if (o.watch) o.ry = Math.atan2(o.watch[0] - o.x, o.watch[1] - o.z);
+          if (this.time >= (o.stakeUntil || 0)) {
+            o.state = 'patrol'; o.watch = null;
+            o.path = this.wanderPath(nearestNode(this.city, o.x, o.z)); o.pi = 0; o.path[0] = [o.x, o.z];
+          }
+        }
+        o.anim = moving ? 2 : 0;
       } else {
         o.inCar = false;
         moving = this.moveAlong(o, POLICE.patrolSpeed, dt);
@@ -1716,7 +1740,7 @@ export class GameServer {
         for (const p of this.players.values()) {
           if (!p.hasPackage || p.scene !== 'city' || p.wanted >= 2) continue;
           const d = dist(o.x, o.z, p.x, p.z);
-          if (d < 12 && this.rng.chance(dt * 0.3 * (1 + (p.contract ? HACK_PACKAGES.find((x) => x.id === p.contract.pkg).risk * 0.5 : 0)))
+          if (d < 12 && this.rng.chance(dt * 0.3 * (1 + (p.contract ? (HACK_PACKAGES.find((x) => x.id === p.contract.pkg)?.risk ?? 2) * 0.5 : 0)))
             && !segmentBlocked(this.city, o.x, o.z, p.x, p.z)) {
             this.setWanted(p, 2, 'hack');
           }
@@ -1724,7 +1748,7 @@ export class GameServer {
       }
     }
     // officers called in for a chase go back to their car when it is over and nobody is watching
-    this.police = this.police.filter((o) => !o.temp || o.target
+    this.police = this.police.filter((o) => !o.temp || o.target || o.state === 'stakeout'
       || this.humans().some((p) => p.scene === 'city' && dist2(p.x, p.z, o.x, o.z) < 75 * 75));
     // patrols walk by the players now and then, so the police are part of the street life
     this.beatT -= dt;
@@ -1773,6 +1797,7 @@ export class GameServer {
     this.sfx(p, 'arrest');
     this.cancelChannel(p);
     p.loot = 0; p.hasPackage = false; p.contract = null; p.wanted = 0; p.crimeDays = 0; p.escapeT = 0;
+    p.pick = null; p.house = null;
     if (p.order && b) { const o = (b.orders || []).find((x) => x.id === p.order); if (o) o.state = 'wait'; }
     p.order = null;
     if (b?.rides) b.rides = b.rides.filter((r) => r.state !== 'aboard');
@@ -1936,7 +1961,7 @@ export class GameServer {
     for (const p of this.players.values()) {
       if (!(p.connected || p.bot) || p.eliminated) continue;
       if (p.inVan && this.phase !== 'lobby') continue;
-      const sc = p.scene === 'city' ? 1 : p.scene === 'jail' ? 2 : 0;
+      const sc = p.scene === 'city' ? 1 : p.scene === 'jail' ? 2 : p.scene === 'house' ? 3 : 0;
       pl.push([p.id, round2(p.x), round2(p.y), round2(p.z), round2(p.ry), p.anim | 0, sc]);
       if (p.bot && p.anim === 4) p.anim = 0;
     }
@@ -1999,6 +2024,8 @@ export class GameServer {
       stun: Math.max(0, p.stunUntil - this.time), grabbedBy: p.grabbedBy, grabbing: p.grabbing, bat: p.bat,
       jailUntil: p.scene === 'jail' ? p.jailUntil : 0, jailed: p.scene === 'jail',
       ...this.jobsMe(p, b), bigOffer: p.bigOffer || null,
+      dark: this.darkMe(p), pick: p.pick ? { pins: p.pick.pins, errors: p.pick.errors, need: p.pick.need } : null,
+      house: p.scene === 'house' ? p.house : null, heist: this.heistMe(p),
     };
   }
 
@@ -2028,6 +2055,6 @@ export function playerPrice(b) {
   return t.kind === 'thief' ? 150 : 400;
 }
 
-Object.assign(GameServer.prototype, JobsMixin);
+Object.assign(GameServer.prototype, JobsMixin, HeistMixin);
 
 export { LEVELS };

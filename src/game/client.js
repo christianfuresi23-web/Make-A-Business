@@ -9,6 +9,11 @@ import { EngineSound } from './enginesound.js';
 import { LOBBY, lobbyColliders, lobbyCameraBoxes, insideVan, BAT_RACK } from '../sim/lobbylayout.js';
 import { jailColliders, jailCameraBoxes, jailSeats, nearGate, insideJail, cellCenter } from '../sim/jaillayout.js';
 import { JailView } from '../render/jailview.js';
+import { HouseView } from '../render/houseview.js';
+import { HOUSE_SPAWN, houseOrigin, houseIdAt, insideHouse, houseColliders as houseLayoutColliders, houseCameraBoxes } from '../sim/houselayout.js';
+import { heistCityAction, heistHouseActions, heistBanner } from './heistclient.js';
+import { LockpickUI } from '../ui/lockpick.js';
+import { CrackUI } from '../ui/crack.js';
 import { VehicleController } from './vehicle.js';
 import { ChatUI } from '../ui/chat.js';
 import { CityView } from '../render/cityview.js';
@@ -121,12 +126,15 @@ export class GameClient {
     this.bigMap = new BigMap(this);
     this.chat = new ChatUI(this);
     this.jailBanner = h('div.jail-banner.hidden');
+    this.heistBannerEl = h('div.jail-banner.heist-banner.hidden');
     this.dialog = new CustomerDialog(this);
     this.phone = new Phone(this);
     this.letterbox = h('div.overlay.clear.letterbox.hidden');
     this.lockHint = h('div.lockhint.hidden', icon('mouse'), ' ', t('lobby.clickToLook'));
     this.fadeEl = h('div.fade');
-    this.ui.append(this.jailBanner, this.letterbox, this.lockHint, this.fadeEl);
+    this.ui.append(this.jailBanner, this.heistBannerEl, this.letterbox, this.lockHint, this.fadeEl);
+    this.lockpick = new LockpickUI(this);
+    this.crack = new CrackUI(this);
     this.summary = new SummaryUI(this);
     this.pause = new PauseMenu(this);
     this.cutscene = new Cutscene(this);
@@ -147,6 +155,14 @@ export class GameClient {
     this.jailSeats = jailSeats();
     this.seat = null; // the bench / bunk we sit on in the station
     this.jailEnv = { colliders: () => [...this.jailCols, ...this.jailView.peopleBoxes()], ground: () => 0 };
+    // the inside of a house on a big job (built when you get in)
+    this.houseView = new HouseView();
+    this.engine.scene.add(this.houseView.root);
+    this.houseId = null;
+    this.houseKey = '';
+    this.houseCols = [];
+    this.houseCamBoxes = [];
+    this.houseEnv = { colliders: () => this.houseColliders(), ground: () => 0 };
     this.me = new Character(app.profile.appearance, { outline: true });
     this.me.root.visible = false;
     this.engine.scene.add(this.me.root);
@@ -324,7 +340,7 @@ export class GameClient {
       const e = this.players.get(id);
       if (!e) continue;
       seen.add(id);
-      const scene = sc === 1 ? 'city' : sc === 2 ? 'jail' : 'lobby';
+      const scene = sc === 1 ? 'city' : sc === 2 ? 'jail' : sc === 3 ? 'house' : 'lobby';
       const jump = !e.present || scene !== e.scene || Math.abs(e.x - x) + Math.abs(e.z - z) > 10;
       e.tx = x; e.ty = y; e.tz = z; e.tr = ry; e.anim = anim; e.scene = scene; e.inCity = scene === 'city'; e.present = true;
       if (jump) { e.x = x; e.y = y; e.z = z; e.ry = ry; }
@@ -405,7 +421,12 @@ export class GameClient {
   onMe(msg) {
     const prev = this.mine;
     this.mine = msg;
+    this.meAt = performance.now();
     this.phone.refresh();
+    // the lock overlay follows the host's pick; the crack panel follows the channel
+    if (msg.pick) this.lockpick.sync(msg.pick);
+    if (msg.channel?.kind === 'crack' && (!this.crack.open || this.crack.doneT > 0)) this.crack.show(msg.channel.target);
+    if (prev?.contract?.big && msg.contract?.big && !prev.contract.vaultOpen && msg.contract.vaultOpen) this.crack.finish();
     // the host put us in (or out of) a car
     if (msg.inCar && !this.vehicle.active) {
       const c = this.carMeshes.get(msg.inCar);
@@ -534,8 +555,11 @@ export class GameClient {
       this.lobby.root.visible = v === 'lobby';
       if (this.cityView) this.cityView.root.visible = v === 'city';
       this.jailView.root.visible = v === 'jail';
+      this.houseView.root.visible = v === 'house';
       if (v === 'lobby') { this.engine.setPreset('lobby'); this.engine.setFog(30, 120); }
       if (v === 'jail') { this.engine.setPreset('station'); this.engine.setFog(40, 160); }
+      if (v === 'house') { this.showHouse(); this.engine.setPreset('house'); this.engine.setFog(40, 120); }
+      if (v !== 'house') { this.crack.hide(); }
       if (v !== 'jail') this.seat = null;
       // the orange jumpsuit while inside
       if ((v === 'jail') !== (prev === 'jail')) {
@@ -545,12 +569,13 @@ export class GameClient {
       this.engine.setPost(v === 'lobby' || v === 'jail');
       if (prev && v !== 'forest' && prev !== 'forest' && !this.ride && !this.pickup) this.fadeIn(0.6);
     }
-    const play = (v === 'lobby' || v === 'city' || v === 'jail') && !this.ride && !this.pickup;
+    const play = (v === 'lobby' || v === 'city' || v === 'jail' || v === 'house') && !this.ride && !this.pickup;
     this.hud.setVisible(play);
     this.hud.el.classList.toggle('in-lobby', v === 'lobby');
     this.lobbyUI.setVisible(play && v === 'lobby');
     this.tagsEl.classList.toggle('hidden', !play);
     if (!play) { this.phone.close(); this.bigMap.close(); this.hud.setPrompts([], null); }
+    if (v !== 'city' && this.lockpick.open) this.lockpick.close();
   }
 
   fade(opacity, sec = 0) {
@@ -737,17 +762,17 @@ export class GameClient {
 
   anyUiOpen() {
     return this.phone.open || this.dialog.open || this.pause.open || this.summary.open || this.lobbyUI.open
-      || this.cutscene.active || this.cutscene.choosing || this.chat.open;
+      || this.cutscene.active || this.cutscene.choosing || this.chat.open || !!this.lockpick?.open;
   }
 
   isFrozen() {
-    return this.dialog.open || this.pause.open || this.summary.open || this.lobbyUI.open || !!this.pickup
+    return this.dialog.open || this.pause.open || this.summary.open || this.lobbyUI.open || !!this.pickup || this.lockpick.open
       || this.cutscene.choosing || !!this.mine?.jail || this.jailT > 0 || (!!this.mine?.eliminated && this.myScene === 'city');
   }
 
   relock() {
     if (this.destroyed || this.anyUiOpen() || this.ride) return;
-    if (this.view === 'lobby' || this.view === 'city' || this.view === 'jail') this.input.lock();
+    if (this.view === 'lobby' || this.view === 'city' || this.view === 'jail' || this.view === 'house') this.input.lock();
   }
 
   onChatClosed() { this.relock(); }
@@ -767,7 +792,7 @@ export class GameClient {
     this.unlockAt = now;
     // Esc while playing in town frees the mouse: show the pause menu (but not when a lock bounced right away)
     const held = now - (this.lockedAt || 0) > 600;
-    if (held && (this.view === 'city' || this.view === 'jail') && this.phase === 'day' && !this.ride && !this.anyUiOpen()) this.pause.show();
+    if (held && (this.view === 'city' || this.view === 'jail' || this.view === 'house') && this.phase === 'day' && !this.ride && !this.anyUiOpen()) this.pause.show();
   }
 
   openSide(kind) {
@@ -863,14 +888,21 @@ export class GameClient {
     this.dialog.update();
     this.bigMap.update(dt);
     this.phone.tick(dt);
-    if (this.view === 'city' || this.view === 'lobby' || this.view === 'jail') this.hud.update(dt);
+    if (this.view === 'city' || this.view === 'lobby' || this.view === 'jail' || this.view === 'house') this.hud.update(dt);
     this.chat.update();
     this.updateJailBanner();
+    this.updateHeistBanner();
+    // the lock overlay follows the host's pick (opened once nothing else is on screen)
+    const pk = this.mine?.pick;
+    if (pk && !this.lockpick.open && performance.now() > this.lockpick.suppressUntil && !this.anyUiOpen() && this.view === 'city') this.lockpick.show(pk);
+    else if (!pk && this.lockpick.open) this.lockpick.close();
+    this.lockpick.update(dt);
+    this.crack.update(dt, this.view === 'house' ? this.crackProgress : null);
     if (this.view === 'lobby' && !this.ride) this.lobbyUI.update();
     this.boardT -= dt;
     if (this.boardT <= 0) { this.boardT = 0.5; this.updateBoard(); }
     this.updateMusic();
-    const wantLock = !this.anyUiOpen() && !this.ride && !this.pickup && (this.view === 'lobby' || this.view === 'city' || this.view === 'jail');
+    const wantLock = !this.anyUiOpen() && !this.ride && !this.pickup && (this.view === 'lobby' || this.view === 'city' || this.view === 'jail' || this.view === 'house');
     this.input.wantLock = wantLock;
     this.lockHint.classList.toggle('hidden', !wantLock || this.input.locked);
   }
@@ -880,7 +912,9 @@ export class GameClient {
     if (inp.hit('KeyM') && this.myScene === 'city' && this.view === 'city' && !this.ride && !this.pickup && !this.cutscene.active && !this.dialog.open && !this.pause.open && !this.summary.open) {
       this.bigMap.toggle();
     }
-    if (inp.hit('Escape') && performance.now() - this.unlockAt > 300) {
+    if (this.lockpick.open && inp.hit('Space')) this.lockpick.press();
+    if (inp.hit('Escape') && this.lockpick.open) this.lockpick.quit();
+    else if (inp.hit('Escape') && performance.now() - this.unlockAt > 300) {
       if (this.dialog.open) { /* the dialog closes itself */ }
       else if (this.bigMap.open) this.bigMap.close();
       else if (this.phone.open) this.phone.close();
@@ -905,12 +939,12 @@ export class GameClient {
   }
 
   canPause() {
-    return !this.cutscene.active && !this.cutscene.choosing && !this.summary.open && !this.ride && !this.pickup && (this.view === 'lobby' || this.view === 'city' || this.view === 'jail');
+    return !this.cutscene.active && !this.cutscene.choosing && !this.summary.open && !this.ride && !this.pickup && (this.view === 'lobby' || this.view === 'city' || this.view === 'jail' || this.view === 'house');
   }
 
   canPhone() {
     return this.canPause() && !this.dialog.open && !this.pause.open && !this.lobbyUI.open && !this.mine?.eliminated && this.jailT <= 0
-      && this.myScene !== 'jail' && !(this.mine?.stun > 0) && !this.mine?.grabbedBy;
+      && this.myScene !== 'jail' && !(this.mine?.stun > 0) && !this.mine?.grabbedBy && !this.lockpick.open;
   }
 
   tickClock() {
@@ -957,15 +991,22 @@ export class GameClient {
     ctrl.speedMult = Math.min(2.2, mult);
     if (this.vehicle.active && inCity) { this.updateDriving(dt); return; }
     const inJail = this.myScene === 'jail';
+    const inHouse = this.myScene === 'house';
+    if (inHouse) this.houseId = me?.house ?? houseIdAt(ctrl.pos.x, ctrl.pos.z);
     const stunned = (me?.stun || 0) > 0;
     const grabbedBy = me?.grabbedBy && this.players.get(me.grabbedBy);
     if (stunned || grabbedBy) ctrl.frozen = true;
     if (this.seat && (!inJail || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].some((k) => this.input.isDown(k)))) this.standUp();
     if (this.seat) ctrl.frozen = true;
-    const { moving } = ctrl.update(dt, inCity ? this.cityEnv : inJail ? this.jailEnv : this.lobbyEnv);
+    const { moving } = ctrl.update(dt, inCity ? this.cityEnv : inJail ? this.jailEnv : inHouse ? this.houseEnv : this.lobbyEnv);
     if (this.seat) { ctrl.pos.set(this.seat.x, this.seat.y - this.me.sitHip, this.seat.z); ctrl.ry = this.seat.ry; ctrl.vy = 0; ctrl.anim = ANIM.sit; }
     // nobody walks out through a wall: back to the cell if we ever end up outside the station
     if (inJail && !insideJail(ctrl.pos.x, ctrl.pos.z)) { const [cx, cz] = cellCenter(me?.cell || 0); ctrl.teleport(cx, 0, cz, 0); }
+    // the same inside a house: back to the front door
+    if (inHouse && this.houseId != null) {
+      const [ox, oz] = houseOrigin(this.houseId);
+      if (!insideHouse(ctrl.pos.x - ox, ctrl.pos.z - oz) || ctrl.pos.y < -2) ctrl.teleport(ox + HOUSE_SPAWN[0], 0, oz + HOUSE_SPAWN[1], HOUSE_SPAWN[2]);
+    }
     if (ctrl.jumped) { ctrl.jumped = false; this.audio.play('jump'); }
     ctrl.landed = false;
     if (!moving && ctrl.grounded && (me?.channel || this.dialog.open)) ctrl.anim = ANIM.interact;
@@ -984,7 +1025,8 @@ export class GameClient {
       if (inside !== this.vanSent) { this.vanSent = inside; this.action('van', { in: inside }); }
     }
     this.insidePlot = inCity && this.city ? this.plotAt(ctrl.pos.x, ctrl.pos.z) : null;
-    const camBoxes = inCity ? this.cityColliders(ctrl.pos.x, ctrl.pos.z, ctrl.dist + 2) : inJail ? this.jailCamBoxes : this.lobbyCamBoxes;
+    if (inHouse) this.houseColliders();
+    const camBoxes = inCity ? this.cityColliders(ctrl.pos.x, ctrl.pos.z, ctrl.dist + 2) : inJail ? this.jailCamBoxes : inHouse ? this.houseCamBoxes : this.lobbyCamBoxes;
     // inside a shop the camera stays inside too (the open door counts as a wall for the camera) and under the ceiling
     if (this.insidePlot != null) {
       const plot = this.city.plots[this.insidePlot];
@@ -1067,6 +1109,12 @@ export class GameClient {
       e.ch.update(dt, now < (e.swingUntil || 0) ? ANIM.swing : e.anim);
     }
     if (view === 'jail') this.jailView.update(dt);
+    if (view === 'house') {
+      this.showHouse();
+      const me = this.mine, ct = me?.contract;
+      this.houseView.setState({ vaultOpen: !!ct?.vaultOpen, looted: !!ct?.hacked, alarm: !!ct?.alarm && !!me?.wanted, cracking: me?.channel?.kind === 'crack' });
+      this.houseView.update(dt, this.clock);
+    }
     this.updateZaps(dt);
     if (view !== 'city') return;
     for (const n of this.npcs.values()) this.updateNpc(n, dt, k, cam);
@@ -1215,6 +1263,8 @@ export class GameClient {
       this.cityView.setDrop(cine ? null : jobTarget(this));
       this.cityView.update(dt, { dark, player: cine ? null : this.ctrl.pos, insidePlot: cine ? null : this.insidePlot, beacons: !this.pickup });
       if (!cine) this.engine.follow(this.ctrl.pos.x, this.ctrl.pos.y, this.ctrl.pos.z);
+    } else if (this.view === 'house') {
+      this.engine.follow(this.ctrl.pos.x, 0, this.ctrl.pos.z);
     } else if (this.view === 'lobby') {
       this.lobby.update(dt, { depart: this.ride ? this.ride.depart : 0 });
       if (!this.ride) this.engine.follow(0, 0, 0);
@@ -1298,6 +1348,13 @@ export class GameClient {
       else if (d(LOBBY.wardrobe.x, LOBBY.wardrobe.z) < 3.4) eAct = { text: t('prompt.wardrobe'), icon: 'hanger', run: () => this.openSide('wardrobe') };
       else if (d(LOBBY.shop.x, LOBBY.shop.z) < 3.4) eAct = { text: t('prompt.shop'), icon: 'vending', run: () => this.openSide('shop') };
       if (me.bat && !me.grabbing) infos.push({ icon: 'bat', text: t('prompt.swing') });
+    }
+    // inside the house of a big job: the way out, the vault, the loot
+    if (free && !stunned && this.view === 'house' && this.myScene === 'house' && me && st?.phase === 'day') {
+      const ha = heistHouseActions(this, pos);
+      if (ha.eAct && !eAct) eAct = ha.eAct;
+      if (ha.fAct && !fAct) fAct = ha.fAct;
+      infos.push(...ha.infos);
     }
     if (this.view === 'jail' && this.myScene === 'jail' && me) {
       const d = me.jailUntil || st?.day || 1;
@@ -1386,6 +1443,11 @@ export class GameClient {
           }
         }
       }
+      // the big job's house: pick the front door lock (Space at the right moment), or walk back in
+      if (!eAct) {
+        const hz = heistCityAction(this, pos);
+        if (hz?.info) infos.push({ icon: 'lockpick', text: hz.info }); else if (hz) eAct = hz;
+      }
       // jobs: orders, broken-down cars, buyers, taxi customers
       if (!eAct) {
         const ja = footAction(this, { pos, myB, nearCounter: this.nearOwnCounter });
@@ -1433,9 +1495,10 @@ export class GameClient {
       if (!this.chLocal || this.chLocal.t !== ch.t || this.chLocal.kind !== ch.kind) this.chLocal = { t: ch.t, kind: ch.kind, at: performance.now() };
       progress = clamp((ch.t + (performance.now() - this.chLocal.at) / 1000) / ch.total, 0, 1);
       if (ch.kind === 'hack' && !this.holding) prompts.unshift({ key: null, text: t('jobs.hacking'), icon: 'hacking' });
-      if (ch.kind === 'heist') prompts.unshift({ key: null, text: t('big.working'), icon: 'loot' });
+      if (ch.kind === 'crack') prompts.unshift({ key: null, text: t(ch.target === 'pc' ? 'heist.crackingPc' : 'heist.crackingPhone'), icon: ch.target === 'pc' ? 'gamingpc' : 'phone' });
     } else this.chLocal = null;
-    if (this.view === 'lobby' || this.view === 'city' || this.view === 'jail') this.hud.setPrompts(prompts, progress);
+    if (this.view === 'lobby' || this.view === 'city' || this.view === 'jail' || this.view === 'house') this.hud.setPrompts(this.lockpick.open ? [] : prompts, progress);
+    this.crackProgress = ch?.kind === 'crack' ? progress : null;
   }
 
   /** Out of the car on the driver's side (or the other side, or behind, if that is blocked). */
@@ -1459,6 +1522,40 @@ export class GameClient {
     this.action('carOut', { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 });
     this.lastSent = '';
     this.audio.play('door');
+  }
+
+  /** Builds the inside of the house I'm in (only once per house). */
+  showHouse() {
+    const id = this.mine?.house ?? houseIdAt(this.ctrl.pos.x, this.ctrl.pos.z);
+    if (id == null) return;
+    this.houseView.show(id, this.mine?.contract?.kind || 'vault');
+  }
+
+  /** The house's walls and furniture where they are in the world (cached until the vault door moves). */
+  houseColliders() {
+    const id = this.houseId;
+    if (id == null) return [];
+    const open = !!this.mine?.contract?.vaultOpen;
+    const key = `${id}|${open}`;
+    if (key !== this.houseKey) {
+      this.houseKey = key;
+      const [ox, oz] = houseOrigin(id);
+      const off = (b) => ({ ...b, x0: b.x0 + ox, x1: b.x1 + ox, z0: b.z0 + oz, z1: b.z1 + oz });
+      this.houseCols = houseLayoutColliders(open).map(off);
+      this.houseCamBoxes = houseCameraBoxes(open).map(off);
+    }
+    return this.houseCols;
+  }
+
+  updateHeistBanner() {
+    const b = this.view === 'house' && !this.cutscene.active ? heistBanner(this) : null;
+    const text = b ? b.text : '';
+    if (text !== this.heistBannerText) {
+      this.heistBannerText = text;
+      this.heistBannerEl.replaceChildren(...(b ? [icon('alarmkit'), h('span', text)] : []));
+      this.heistBannerEl.classList.toggle('hidden', !b);
+    }
+    this.heistBannerEl.classList.toggle('alert', !!b?.alert);
   }
 
   updateJailBanner() {
@@ -1519,6 +1616,7 @@ export class GameClient {
     for (const sm of this.smokes) sm.mesh.material.dispose();
     this.zaps = []; this.smokes = []; this.carMeshes.clear();
     this.jailView.root.removeFromParent(); disposeTree(this.jailView.root);
+    this.houseView.clear(); this.houseView.root.removeFromParent();
     this.players.clear(); this.npcs.clear(); this.cops.clear();
     this.me.dispose();
     if (this.cityView) { this.cityView.root.removeFromParent(); disposeTree(this.cityView.root); }

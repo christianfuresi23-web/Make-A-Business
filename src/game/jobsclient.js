@@ -13,13 +13,19 @@ const near = (list, pos) => {
 };
 
 const dropOf = (c, id) => c.city?.drops.find((d) => d.id === id) || null;
+/** The front of the house of a big job (1 m outside its door). */
+const houseFront = (c, id) => { const hs = id && c.city?.houses?.[id - 1]; return hs ? { x: hs.fx, z: hs.fz } : null; };
 
 /** Where the player should go right now (the beacon), or null. */
 export function jobTarget(c) {
   const me = c.mine;
   if (!me || !c.city || c.myScene !== 'city' || c.phase !== 'day') return null;
   const pos = c.ctrl.pos;
-  if (me.contract?.big && !me.contract.hacked) { const s = dropOf(c, me.contract.site); if (s) return s; }
+  if (me.contract?.big && !me.contract.hacked) {
+    // the beacon goes away once you're at the door (it would stand right in front of it)
+    const s = houseFront(c, me.contract.house);
+    if (s) return Math.hypot(s.x - pos.x, s.z - pos.z) < 4.5 ? null : s;
+  }
   if (me.hasPackage && me.contract) { const d = dropOf(c, me.contract.drop); if (d) return d; }
   if (me.order) { const o = (me.orders || []).find((x) => x.id === me.order); const d = o && dropOf(c, o.drop); if (d) return d; }
   const aboard = (me.rides || []).find((r) => r.state === 'aboard');
@@ -35,7 +41,7 @@ export function jobMarkers(c) {
   const me = c.mine, out = [];
   if (!me || !c.city) return out;
   if (me.contract?.big) {
-    const s = dropOf(c, me.contract.hacked ? me.contract.drop : me.contract.site);
+    const s = me.contract.hacked ? dropOf(c, me.contract.drop) : houseFront(c, me.contract.house);
     if (s) out.push({ x: s.x, z: s.z, icon: me.contract.hacked ? 'package' : 'loot', color: '#ef476f', r: 14 });
   }
   if (me.order) {
@@ -117,10 +123,6 @@ export function footAction(c, { pos, myB, nearCounter }) {
   const me = c.mine;
   if (!me) return null;
   const d2 = (x, z) => Math.hypot(pos.x - x, pos.z - z);
-  if (me.contract?.big && !me.contract.hacked) {
-    const s = dropOf(c, me.contract.site);
-    if (s && d2(s.x, s.z) < 3.6) return { text: t('prompt.heist'), icon: 'loot', hold: { kind: 'heist', target: me.contract.id } };
-  }
   if (nearCounter && !me.biz?.front && !me.order && (me.orders || []).some((o) => o.state === 'wait')) {
     return { text: t('prompt.takeOrder'), icon: 'courier', run: () => c.action('takeOrder') };
   }
@@ -147,7 +149,6 @@ export function holdOk(c, hd, pos) {
   const me = c.mine;
   if (hd.kind === 'fix') return !!me?.breakdown && Math.hypot(pos.x - me.breakdown.x, pos.z - me.breakdown.z) < 4.4;
   if (hd.kind === 'fixOwn') { const car = c.myCar(); return !!car && Math.hypot(pos.x - car.x, pos.z - car.z) < 4.4; }
-  if (hd.kind === 'heist') { const s = me?.contract && dropOf(c, me.contract.site); return !!s && Math.hypot(pos.x - s.x, pos.z - s.z) < 4.4; }
   if (hd.kind === 'deal') { const n = c.npcs.get(hd.target); return !!n && Math.hypot(pos.x - n.x, pos.z - n.z) < 3.2; }
   return null;
 }

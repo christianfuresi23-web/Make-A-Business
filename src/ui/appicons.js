@@ -12,6 +12,7 @@ const GLYPHS = {
   garage: '<path d="M3.5 16.5v-3.3c0-.9.5-1.6 1.3-2l1.9-.8 2-3.1c.4-.6 1-.9 1.7-.9h3.9c.7 0 1.3.3 1.7.9l2 3.1 1.4.5c.9.3 1.4 1.1 1.4 2v3.6"/><path d="M3.5 16.5h17"/><circle cx="7.5" cy="17" r="1.9"/><circle cx="16.5" cy="17" r="1.9"/>',
   orders: '<path d="M12 3 20 7.4v9.2L12 21l-8-4.4V7.4z"/><path d="M4 7.4 12 12l8-4.6M12 12v9"/>',
   realestate: '<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M15.5 12v2.2"/>',
+  dark: '<path d="M12 3.2c-.9 2.6-6.2 5-6.2 10.4a6.2 6.2 0 0 0 12.4 0C18.2 8.2 12.9 5.8 12 3.2z"/><path d="M12 8.2c-.6 1.8-3.1 3.3-3.1 5.9a3.1 3.1 0 0 0 6.2 0c0-2.6-2.5-4.1-3.1-5.9z"/><path d="M12 13v4"/>',
 };
 
 const TILES = {
@@ -19,6 +20,7 @@ const TILES = {
   reviews: ['#ffd54a', '#ff9f0a'], prices: ['#ff6f91', '#e0306a'], map: ['#5fd4b7', '#1a9f8a'],
   jobs: ['#59606e', '#2b2f38'], bag: ['#c98b5a', '#8f5a32'], city: ['#8d7bff', '#5a40e0'],
   garage: ['#ff5f57', '#d1261d'], orders: ['#4cc4f0', '#1786c7'], realestate: ['#b38bff', '#7b4dff'],
+  dark: ['#3b3547', '#0c0a10'],
 };
 
 /** A phone app tile (size in px). */

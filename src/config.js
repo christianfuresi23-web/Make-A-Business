@@ -1,7 +1,7 @@
 // Game data and balance. Every number that shapes the economy lives here so it can be tuned in one place.
 
-export const GAME_VERSION = '0.7.0';
-export const NET_VERSION = 8;
+export const GAME_VERSION = '0.8.0';
+export const NET_VERSION = 9;
 export const MAX_PLAYERS = 10;
 export const MAX_SLOTS = 3;
 export const DEFAULT_BOTS = 3;
@@ -141,7 +141,24 @@ export const HACK_CLIENTS = [
 export const ARREST_DAYS = { pickpocket: 1, robbery: 3, heist: 3 };
 // Big jobs: $5,000+ but if the police catch you with the loot you lose a building for good
 // (your branch; with only one building, your business).
-export const BIG_JOB = { reward: [5000, 9000], time: 10, stars: 3, kinds: ['vault', 'jewels', 'art'] };
+export const BIG_JOB = { reward: [5000, 9000], stars: 3, kinds: ['vault', 'jewels', 'art'] };
+// The big job is a house with a vault: pick the front door lock, crack the vault inside, take the loot to a buyer.
+export const HEIST = {
+  doorRange: 2.2,      // how close to the front door you must stand to work the lock
+  pins: 4,             // pins to set, one press of Space each
+  maxErrors: 5,        // mistakes before the alarm goes off
+  crackPhone: 20,      // seconds for the password finder on the phone (free)
+  crackPc: 6,          // seconds for the supercomputer from the Dark Web
+  alarmPhone: 5,       // after the vault opens, the alarm goes off this many seconds later
+  alarmPc: 15,         // the supercomputer also holds the alarm back for longer
+  raid: 30,            // still inside this long after the alarm: the police storm the house
+  seenRange: 18,       // an officer this close (with a clear view) sees you picking the lock
+  stakeBack: 14,       // officers called to the alarm wait this far out, across the path (out of taser range)
+  react: 1.5,          // walking out on them: the seconds they need before they come for you
+};
+// Dark Web (phone app): tools for break-ins. The supercomputer and the alarm disabler are yours for the game,
+// lockpicks are used up (one per attempt). The disabler keeps up to 3 alarms a day from calling the police.
+export const DARK_WEB = { pc: 10000, pick: 50, maxPicks: 20, disabler: 30000, disablerUses: 3 };
 
 export const CRIME = {
   pickpocketTime: 1.2,

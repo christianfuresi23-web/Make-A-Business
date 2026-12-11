@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { GameServer, TICK } from '../src/sim/server.js';
-import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, DELIVERY, BRANCH, FLOOR2, STUN, DEAL, TAX, POLICE, CAR_MODELS } from '../src/config.js';
+import { NET_VERSION, VAN_COUNTDOWN, RIDE_SECONDS, CAR, DELIVERY, BRANCH, FLOOR2, STUN, DEAL, TAX, POLICE, CAR_MODELS, HEIST } from '../src/config.js';
+import { houseOrigin, HOUSE_SPOTS } from '../src/sim/houselayout.js';
 const net = (v) => v - Math.round(v * TAX.rate); // receipts are on by default
 import { plotToWorld, BIZ } from '../src/sim/citygen.js';
 import { BAT_RACK } from '../src/sim/lobbylayout.js';
@@ -531,9 +532,10 @@ describe('police only chase what they see', () => {
 });
 
 describe('big jobs', () => {
+  /** Accepts the big job and goes all the way to the loot: lockpick, inside, vault cracked with the phone. */
   const bigSetup = ({ branch }) => {
     const env = setup();
-    const { srv, pl, act, startDay, make } = env;
+    const { srv, pl, act, startDay, make, run } = env;
     startDay();
     const p = pl();
     const b = make(0, 'gym');
@@ -543,20 +545,32 @@ describe('big jobs', () => {
       act(0, 'buyBranch', { plot: srv.city.plots.find((x) => !used.has(x.index)).index });
     }
     srv.police = [];
-    srv.dispatchPolice = () => {};
     expect(p.bigOffer.reward).toBeGreaterThanOrEqual(5000);
     act(0, 'acceptBig');
-    const site = srv.city.drops.find((d) => d.id === p.contract.site);
-    p.x = site.x; p.z = site.z;
-    act(0, 'chStart', { kind: 'heist', target: p.contract.id });
-    for (let i = 0; i < 105; i++) srv.tick(TICK);
-    return { ...env, p, b };
+    act(0, 'darkBuy', { item: 'pick' });
+    const h = srv.houseOf(p.contract.house);
+    p.x = h.fx; p.z = h.fz;
+    act(0, 'pickStart');
+    for (let i = 0; i < HEIST.pins; i++) act(0, 'pickPin', { ok: true });
+    expect(p.scene).toBe('house');
+    const [ox, oz] = houseOrigin(h.id);
+    p.x = ox + HOUSE_SPOTS.vault[0]; p.z = oz + HOUSE_SPOTS.vault[1];
+    act(0, 'chStart', { kind: 'crack', method: 'phone' });
+    run(HEIST.crackPhone + 0.3);
+    expect(p.contract.vaultOpen).toBe(true);
+    p.x = ox + HOUSE_SPOTS.loot[0]; p.z = oz + HOUSE_SPOTS.loot[1];
+    act(0, 'loot');
+    expect(p.hasPackage).toBe(true);
+    return { ...env, p, b, h, ox, oz };
   };
 
   it('done: the alarm goes off (3 stars) and the buyer pays $5,000 or more', () => {
-    const { srv, p, act } = bigSetup({ branch: false });
-    expect(p.hasPackage).toBe(true);
+    const { srv, p, act, run, ox, oz } = bigSetup({ branch: false });
+    run(HEIST.alarmPhone + 0.3);
     expect(p.wanted).toBe(3);
+    p.x = ox + HOUSE_SPOTS.exit[0]; p.z = oz + HOUSE_SPOTS.exit[1];
+    act(0, 'houseExit');
+    expect(p.scene).toBe('city');
     const reward = p.contract.reward, money = p.money;
     const drop = srv.city.drops.find((d) => d.id === p.contract.drop);
     p.x = drop.x; p.z = drop.z;

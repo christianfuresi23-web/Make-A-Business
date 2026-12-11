@@ -1,6 +1,6 @@
 // The city: roads, sidewalks, buildings, parks, props, business plots, outskirts and cosmetic traffic.
 import * as THREE from 'three';
-import { CITY, PITCH, HALF, LOT, roadLines, plotToWorld, BIZ } from '../sim/citygen.js';
+import { CITY, PITCH, HALF, LOT, roadLines, plotToWorld, BIZ, buildingFace } from '../sim/citygen.js';
 import { toon, glow, VERTEX_TOON, textTexture, basic } from './materials.js';
 import { makeCar, makeFountain, makeBench, makeCrate, makeBeacon } from './props.js';
 import { buildBusiness, buildVacant, mix } from './buildings.js';
@@ -154,9 +154,8 @@ export class CityView {
     const y0 = 0.12;
     const dark = mix(color, '#000000', 0.25);
     const glass = '#7fb7d9';
-    // which side faces the closest street
-    const dists = { n: z0 - blk.z0, s: blk.z1 - z1, w: x0 - blk.x0, e: blk.x1 - x1 };
-    const face = Object.entries(dists).sort((a, c) => a[1] - c[1])[0][0];
+    // which side faces the closest street (the same rule places the doors for the house break-ins)
+    const face = buildingFace(blk, bd);
     const winRow = (yy, hh, inset = 0.06, every = 3.2, pw = 1.6) => {
       // windows on all four facades
       for (let x = x0 + every / 2; x < x1 - 0.8; x += every) {

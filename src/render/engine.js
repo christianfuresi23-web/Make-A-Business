@@ -29,6 +29,8 @@ const PRESETS = {
   lobby: { top: '#15110f', mid: '#1c1714', bottom: '#120e0c', sun: '#ffe2c0', sunI: 1.05, hemiSky: '#ffe3c8', hemiGround: '#3a2f2b', hemiI: 0.58, fog: '#17120f', env: 0.55, room: true },
   // inside the police station: cold strip lights; the yard has open sky above it
   station: { top: '#6f9ccc', mid: '#c9d8e4', bottom: '#8a8f94', sun: '#fff4e2', sunI: 2.4, hemiSky: '#e8eef5', hemiGround: '#55575c', hemiI: 0.5, fog: '#b9c4cc', env: 0.45, room: true },
+  // inside a house: warm lamps, the key light from the ceiling
+  house: { top: '#2b2622', mid: '#3b322b', bottom: '#1b1714', sun: '#ffe8cc', sunI: 0.9, hemiSky: '#fff0dc', hemiGround: '#5b4b3d', hemiI: 0.42, fog: '#2a231e', env: 0.32, room: true },
 };
 
 const tmpA = new THREE.Color(), tmpB = new THREE.Color();
@@ -158,6 +160,7 @@ export class Engine {
     // indoors the key light comes from above (the ceiling lamps)
     if (name === 'lobby') this.sunDir.set(0.32, 1, 0.5).normalize();
     if (name === 'station') this.sunDir.set(0.25, 1, 0.42).normalize();
+    if (name === 'house') this.sunDir.set(0.06, 1, 0.1).normalize();
     this.envAt = 0;
   }
 

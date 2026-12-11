@@ -94,6 +94,16 @@ export class Audio {
       case 'nitro': this.noise(t, 0.7, { vol: 0.35, freq: 1800, q: 0.7 }); this.tone(220, t, 0.6, { type: 'sawtooth', vol: 0.08, slide: 380 }); break;
       case 'crash': this.noise(t, 0.4, { vol: 0.5, freq: 400, type: 'lowpass' }); this.tone(90, t, 0.3, { type: 'square', vol: 0.15, slide: -40 }); break;
       case 'chat': this.tone(1200, t, 0.05, { type: 'sine', vol: 0.08 }); break;
+      // the heist: lock pins, a slipping pick, the door giving way, the vault's bolts, keypad ticks
+      case 'pin': this.noise(t, 0.035, { vol: 0.4, freq: 4200, q: 3 }); this.tone(2600, t, 0.05, { type: 'triangle', vol: 0.07 }); break;
+      case 'pinFail': this.noise(t, 0.2, { vol: 0.32, freq: 1500, q: 0.6 }); this.tone(240, t, 0.18, { type: 'sawtooth', vol: 0.07, slide: -110 }); break;
+      case 'unlock': this.noise(t, 0.05, { vol: 0.45, freq: 2600, q: 2 }); this.noise(t + 0.1, 0.07, { vol: 0.45, freq: 1700, q: 2 }); this.noise(t + 0.22, 0.3, { vol: 0.22, freq: 500 }); break;
+      case 'vault':
+        for (let i = 0; i < 3; i++) this.noise(t + i * 0.17, 0.12, { vol: 0.5, freq: 240, type: 'lowpass' });
+        this.tone(70, t + 0.55, 0.9, { type: 'sine', vol: 0.32, slide: -22 });
+        this.noise(t + 0.55, 1.2, { vol: 0.14, freq: 3200, q: 0.4 });
+        break;
+      case 'tick': this.tone(1900 + Math.random() * 400, t, 0.02, { type: 'square', vol: 0.025 }); break;
       case 'crows': for (let i = 0; i < 5; i++) this.tone(900 + Math.random() * 300, t + i * 0.18 + Math.random() * 0.1, 0.14, { type: 'sawtooth', vol: 0.07, slide: -400 }); break;
       default: break;
     }
