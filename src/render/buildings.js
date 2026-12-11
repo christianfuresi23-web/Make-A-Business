@@ -2,7 +2,7 @@
 // Built in plot-local space (origin = lot centre, +z = front towards the road) and merged per material.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { toon, glow, textTexture, signTexture } from './materials.js';
+import { toon, glow, textTexture, signTexture, wallSurface, SURF } from './materials.js';
 import { makeCar } from './props.js';
 import { compactGroup } from './batch.js';
 import { Character } from './character.js';
@@ -25,7 +25,7 @@ class Builder {
   constructor() { this.group = new THREE.Group(); this.roof = new THREE.Group(); this.roof.name = 'roof'; this.dynamic = []; this.extras = []; }
   extra(obj) { this.extras.push(obj); return obj; }
   add(geometry, color, x, y, z, opts = {}) {
-    const mat = typeof color === 'string' ? toon(color, opts.mat || null) : color;
+    const mat = typeof color === 'string' ? (opts.surf ? wallSurface(color, opts.surf) : toon(color, opts.mat || null)) : color;
     const m = new THREE.Mesh(geometry, mat);
     m.position.set(x, y, z);
     if (opts.rot) m.rotation.set(...opts.rot);
@@ -40,6 +40,7 @@ class Builder {
 function mergeGroup(src) { return compactGroup(src); }
 
 const WALL_H = BIZ.wallH;
+const BRASS = '#c4a046';
 
 /**
  * @param {object} s { type, level, decor[], cashier, guard, alarm, signLines: [string,string] }
@@ -55,15 +56,16 @@ export function buildBusiness(s) {
   const special = {
     hacking: { wall: '#23233a', floor: '#1b1b29' },
     thief: { wall: '#6b4f3a', floor: '#5a4632' },
-    farmer: { wall: '#b23a48', floor: '#a47148' },
+    farmer: { wall: '#8e3b35', floor: '#a47148' },
     lawyer: { wall: '#efe6d8', floor: '#7f5539' },
     cyber: { wall: '#e8f7fb', floor: '#cfd8dc' },
     scam: { wall: '#b0b7bf', floor: '#8d99ae' },
   }[type];
-  let wall = lvl === 1 ? '#d8cfc4' : mix(accent, '#ffffff', 0.55);
+  // render walls tinted by the trade's colour, the way a painted shopfront looks, not a pastel cartoon
+  let wall = lvl === 1 ? '#d8cfc4' : mix(accent, '#d9d0c0', 0.74);
   if (special) wall = special.wall;
   if (lvl >= 5) wall = mix(wall, '#fff6d6', 0.25);
-  const trim = lvl >= 5 ? '#ffc300' : mix(accent, '#000000', 0.15);
+  const trim = lvl >= 5 ? BRASS : mix(accent, '#2e2e2e', 0.4);
   const floorC = special?.floor || (lvl >= 3 ? '#e9e4dc' : '#c9b79c');
   const { x0, x1, z0, z1, doorHalf } = BIZ;
   const cz = (z0 + z1) / 2, depth = z1 - z0, width = x1 - x0;
@@ -77,45 +79,47 @@ export function buildBusiness(s) {
   if (s.luxury) {
     // luxury: velvet ropes along the red carpet, gold band on the facade, planters with little trees
     for (const side of [-1, 1]) {
-      for (const z of [4.0, 6.0, 8.0]) { b.add(cyl(0.06, 0.08, 1.0, 10), '#ffc300', side * 1.9, 0.65, z); b.add(sph(0.1, 10), '#ffc300', side * 1.9, 1.18, z); }
+      for (const z of [4.0, 6.0, 8.0]) { b.add(cyl(0.06, 0.08, 1.0, 10), BRASS, side * 1.9, 0.65, z); b.add(sph(0.1, 10), BRASS, side * 1.9, 1.18, z); }
       b.add(box(0.06, 0.06, 4.0), '#9d0208', side * 1.9, 0.95, 6.0);
       b.add(box(0.9, 0.7, 0.9), '#111111', side * 3.4, 0.5, 4.4);
       b.add(sph(0.55, 10), '#2d6a4f', side * 3.4, 1.25, 4.4);
     }
-    b.add(box(x1 - x0 + 0.5, 0.25, 0.5), '#ffc300', 0, WALL_H - 0.1, z1 + 0.05);
+    b.add(box(x1 - x0 + 0.5, 0.25, 0.5), BRASS, 0, WALL_H - 0.1, z1 + 0.05);
   }
 
   // ---- walls
   const t = 0.4;
-  b.add(box(width, WALL_H, t), wall, 0, WALL_H / 2, z0);
-  b.add(box(t, WALL_H, depth), wall, x0, WALL_H / 2, cz);
-  b.add(box(t, WALL_H, depth), wall, x1, WALL_H / 2, cz);
+  const PL = { surf: type === 'farmer' ? SURF.metal : SURF.plaster };
+  b.add(box(width, WALL_H, t), wall, 0, WALL_H / 2, z0, PL);
+  b.add(box(t, WALL_H, depth), wall, x0, WALL_H / 2, cz, PL);
+  b.add(box(t, WALL_H, depth), wall, x1, WALL_H / 2, cz, PL);
   const segW = (x1 - x0) / 2 - doorHalf;
   const segX = doorHalf + segW / 2;
   const glassFront = lvl >= 3 && type !== 'thief' && type !== 'farmer';
   for (const side of [-1, 1]) {
     if (glassFront) {
-      b.add(box(segW, 1.0, t), wall, segX * side, 0.5, z1);
-      b.add(box(segW, WALL_H - 3.1, t), wall, segX * side, 3.1 + (WALL_H - 3.1) / 2, z1);
-      b.add(box(segW - 0.1, 2.1, 0.08), toon('#a9def9', { transparent: true, opacity: 0.35 }), segX * side, 2.05, z1, { dynamic: true });
+      b.add(box(segW, 1.0, t), wall, segX * side, 0.5, z1, PL);
+      b.add(box(segW, WALL_H - 3.1, t), wall, segX * side, 3.1 + (WALL_H - 3.1) / 2, z1, PL);
+      b.add(box(segW - 0.1, 2.1, 0.08), toon('#8aa3b0', { transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.2 }), segX * side, 2.05, z1, { dynamic: true });
       b.add(box(0.15, 2.1, 0.5), trim, (doorHalf + 0.07) * side, 2.05, z1);
     } else {
-      b.add(box(segW, WALL_H, t), wall, segX * side, WALL_H / 2, z1);
+      b.add(box(segW, WALL_H, t), wall, segX * side, WALL_H / 2, z1, PL);
       // small window
       if (type === 'thief') {
         for (let k = 0; k < 3; k++) b.add(box(2.0, 0.22, 0.08), '#8a6b4e', segX * side, 1.7 + k * 0.35, z1 + 0.25, { rot: [0, 0, (k - 1) * 0.15] });
       } else {
-        b.add(box(2.2, 1.4, 0.1), '#a9def9', segX * side, 2.0, z1 + 0.2);
+        b.add(box(2.4, 1.6, 0.08), '#e7e1d4', segX * side, 2.0, z1 + 0.19);
+        b.add(box(2.2, 1.4, 0.1), toon('#34495a', { roughness: 0.06, metalness: 0.3 }), segX * side, 2.0, z1 + 0.22);
         b.add(box(2.4, 0.15, 0.2), trim, segX * side, 1.25, z1 + 0.22);
       }
     }
   }
-  b.add(box(doorHalf * 2, WALL_H - 3.0, t), wall, 0, 3.0 + (WALL_H - 3.0) / 2, z1);
+  b.add(box(doorHalf * 2, WALL_H - 3.0, t), wall, 0, 3.0 + (WALL_H - 3.0) / 2, z1, PL);
   b.add(box(doorHalf * 2 + 0.3, 0.2, 0.55), trim, 0, 3.0, z1);
-  if (lvl >= 3 && type !== 'thief') b.add(box(width + 0.1, 0.9, t + 0.06), mix(wall, '#000000', 0.25), 0, 0.45, z0 + 0.0001);
+  if (lvl >= 3 && type !== 'thief') b.add(box(width + 0.1, 0.9, t + 0.06), '#8f897e', 0, 0.45, z0 + 0.0001, { surf: SURF.stone });
   if (lvl >= 3 && type !== 'thief') {
-    // brick-like base band on side walls
-    for (const side of [-1, 1]) b.add(box(t + 0.06, 0.9, depth), mix(wall, '#000000', 0.25), (side < 0 ? x0 : x1), 0.45, cz);
+    // stone base band on side walls
+    for (const side of [-1, 1]) b.add(box(t + 0.06, 0.9, depth), '#8f897e', (side < 0 ? x0 : x1), 0.45, cz, { surf: SURF.stone });
   }
 
   // ---- second floor: a room on the roof, outside stairs on the left
@@ -135,7 +139,7 @@ export function buildBusiness(s) {
     b.add(box(1.2, 1.2, 0.1), '#ffffff', 0, R0 + 2.25, z1 + 0.42, { roof: true });
   } else {
     if (floors2) b.add(box(width + 0.6, 0.35, depth + 0.6), mix(wall, '#000000', 0.35), 0, WALL_H + 0.17, cz);
-    b.add(box(width + 0.6, 0.35, depth + 0.6), lvl >= 5 ? '#ffc300' : mix(wall, '#000000', 0.35), 0, R0 + 0.17, cz, { roof: true });
+    b.add(box(width + 0.6, 0.35, depth + 0.6), lvl >= 5 ? BRASS : mix(wall, '#000000', 0.35), 0, R0 + 0.17, cz, { roof: true });
   }
   if (lvl >= 4 && type !== 'farmer' && !floors2) {
     const up = mix(wall, '#ffffff', 0.1);
@@ -149,7 +153,7 @@ export function buildBusiness(s) {
     b.add(box(0.25, 3, 0.25), '#3d405b', -3, yb + 1.5, cz, { roof: true });
     b.add(box(0.25, 3, 0.25), '#3d405b', 3, yb + 1.5, cz, { roof: true });
     b.add(box(8, 2.6, 0.3), glow(accent, 0.6), 0, yb + 3.6, cz, { roof: true });
-    b.add(box(8.4, 0.25, 0.4), '#ffc300', 0, yb + 2.2, cz, { roof: true });
+    b.add(box(8.4, 0.25, 0.4), BRASS, 0, yb + 2.2, cz, { roof: true });
   }
   if (has('ac')) {
     b.add(rbox(1.6, 1.0, 1.2), '#dee2e6', -4, R0 + 0.85, cz - 2, { roof: true });
@@ -163,7 +167,7 @@ export function buildBusiness(s) {
   const tex = signTexture(s.signLines || ['SHOP'], {
     bg: s.luxury ? '#111111' : lvl === 1 ? '#8c5a33' : accent, fg: s.luxury ? '#ffd23f' : lvl === 1 ? '#fff3d6' : null, iconName: T.icon, trim: s.luxury || lvl >= 5 ? '#ffc300' : null,
   });
-  b.add(rbox(SIGN_W + 0.36, SIGN_H + 0.3, 0.3, 0.08), lvl >= 5 ? '#ffc300' : '#1b1530', 0, sy, sz);
+  b.add(rbox(SIGN_W + 0.36, SIGN_H + 0.3, 0.3, 0.08), lvl >= 5 ? BRASS : '#2a2a2a', 0, sy, sz);
   const signMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
   const sign = new THREE.Mesh(geo('signBoard', () => new THREE.PlaneGeometry(SIGN_W, SIGN_H)), signMat);
   sign.position.set(0, sy, sz + 0.16);
@@ -185,7 +189,7 @@ export function buildBusiness(s) {
   if (lvl >= 2 && type !== 'thief') {
     // striped awning
     for (let k = 0; k < 6; k++) {
-      b.add(box(1.05, 0.08, 1.4), k % 2 ? '#ffffff' : accent, -2.6 + k * 1.05, 3.45, z1 + 0.85, { rot: [0.35, 0, 0] });
+      b.add(box(1.05, 0.06, 1.4), k % 2 ? '#ebe5d8' : mix(accent, '#2e2e2e', 0.25), -2.6 + k * 1.05, 3.45, z1 + 0.85, { rot: [0.35, 0, 0] });
     }
   }
 
@@ -193,7 +197,7 @@ export function buildBusiness(s) {
   const c = BIZ.counter;
   const counterC = { hacking: '#2b2b44', cyber: '#ffffff', lawyer: '#6f4518', thief: '#6b4f3a' }[type] || (lvl >= 3 ? mix(accent, '#ffffff', 0.25) : '#b08968');
   b.add(rbox(c.x1 - c.x0, c.h, c.z1 - c.z0, 0.06), counterC, (c.x0 + c.x1) / 2, c.h / 2 + 0.17, (c.z0 + c.z1) / 2);
-  b.add(box(c.x1 - c.x0 + 0.2, 0.08, c.z1 - c.z0 + 0.2), lvl >= 5 ? '#ffc300' : '#f1f3f5', (c.x0 + c.x1) / 2, c.h + 0.21, (c.z0 + c.z1) / 2);
+  b.add(box(c.x1 - c.x0 + 0.2, 0.08, c.z1 - c.z0 + 0.2), lvl >= 5 ? BRASS : '#f1f3f5', (c.x0 + c.x1) / 2, c.h + 0.21, (c.z0 + c.z1) / 2);
   const [rx, rz] = BIZ.register;
   b.add(rbox(0.6, 0.35, 0.45), '#495057', rx, c.h + 0.42, rz);
   b.add(box(0.4, 0.2, 0.04), glow('#06d6a0', 0.6), rx, c.h + 0.7, rz + 0.12, { rot: [-0.4, 0, 0] });
@@ -285,7 +289,7 @@ export function buildBusiness(s) {
 /** The room upstairs, the outside stairs with railings and the landing (matches citygen upperColliders). */
 function buildUpper(b, { wall, trim, accent, width, depth, cz, x0, x1, z0, z1 }) {
   const U = UPPER, Y = U.y, H = U.h, t = 0.4;
-  const glass = toon('#a9def9', { transparent: true, opacity: 0.45 });
+  const glass = toon('#8aa3b0', { transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.2 });
   const up = mix(wall, '#ffffff', 0.12);
   // floor and ceiling
   b.add(box(width - 0.4, 0.06, depth - 0.4), '#b08968', 0, Y + 0.03, cz);
@@ -293,17 +297,18 @@ function buildUpper(b, { wall, trim, accent, width, depth, cz, x0, x1, z0, z1 })
   b.add(ceil, '#f4efe7', 0, Y + H - 0.04, cz);
   for (const [lx, lz] of [[-3.4, -4.4], [3.4, -4.4], [-3.4, 0.4], [3.4, 0.4]]) b.add(box(2.0, 0.06, 0.6), glow('#fff3cf', 1.0), lx, Y + H - 0.08, lz);
   // walls: back and right solid with a window, front with a band of glass above the sign, left with the door
-  b.add(box(width, H, t), up, 0, Y + H / 2, z0);
-  b.add(box(t, H, depth), up, x1, Y + H / 2, cz);
+  const PL = { surf: SURF.plaster };
+  b.add(box(width, H, t), up, 0, Y + H / 2, z0, PL);
+  b.add(box(t, H, depth), up, x1, Y + H / 2, cz, PL);
   b.add(box(0.1, 1.3, 3.0), glass, x1 + 0.16, Y + 1.9, cz - 1);
-  b.add(box(width, 1.45, t), up, 0, Y + 0.72, z1);
-  b.add(box(width, 0.5, t), up, 0, Y + H - 0.25, z1);
+  b.add(box(width, 1.45, t), up, 0, Y + 0.72, z1, PL);
+  b.add(box(width, 0.5, t), up, 0, Y + H - 0.25, z1, PL);
   b.add(box(width - 0.2, H - 1.95, 0.08), glass, 0, Y + 1.45 + (H - 1.95) / 2, z1, { dynamic: true });
   for (let k = -2; k <= 2; k++) b.add(box(0.16, H - 1.95, 0.5), trim, k * 3.3, Y + 1.45 + (H - 1.95) / 2, z1);
   const segA = U.door[0] - z0, segB = z1 - U.door[1];
-  b.add(box(t, H, segA), up, x0, Y + H / 2, z0 + segA / 2);
-  b.add(box(t, H, segB), up, x0, Y + H / 2, U.door[1] + segB / 2);
-  b.add(box(t, H - 2.4, U.door[1] - U.door[0]), up, x0, Y + 2.4 + (H - 2.4) / 2, (U.door[0] + U.door[1]) / 2);
+  b.add(box(t, H, segA), up, x0, Y + H / 2, z0 + segA / 2, PL);
+  b.add(box(t, H, segB), up, x0, Y + H / 2, U.door[1] + segB / 2, PL);
+  b.add(box(t, H - 2.4, U.door[1] - U.door[0]), up, x0, Y + 2.4 + (H - 2.4) / 2, (U.door[0] + U.door[1]) / 2, PL);
   b.add(box(0.5, 0.16, U.door[1] - U.door[0] + 0.3), trim, x0 - 0.05, Y + 2.45, (U.door[0] + U.door[1]) / 2);
   // furniture: desk with a monitor, sofa, shelf with books, rug, plants
   b.add(rbox(3.4, 0.12, 1.2), '#6f4518', 3.9, Y + 0.8, -6.8);
@@ -512,17 +517,18 @@ export function buildVacant(signText) {
   const wall = '#c9bfae', dark = '#8d8270';
   b.add(box(LOT.w, 0.06, LOT.d), '#b5b09a', 0, 0.13, 0);
   b.add(box(3.2, 0.07, 5.8), '#a8a29a', 0, 0.15, 6.0);
-  b.add(box(width, WALL_H, t), wall, 0, WALL_H / 2, z0);
-  b.add(box(t, WALL_H, depth), wall, x0, WALL_H / 2, cz);
-  b.add(box(t, WALL_H, depth), wall, x1, WALL_H / 2, cz);
+  const PL = { surf: SURF.plaster };
+  b.add(box(width, WALL_H, t), wall, 0, WALL_H / 2, z0, PL);
+  b.add(box(t, WALL_H, depth), wall, x0, WALL_H / 2, cz, PL);
+  b.add(box(t, WALL_H, depth), wall, x1, WALL_H / 2, cz, PL);
   const segW = (x1 - x0) / 2 - doorHalf, segX = doorHalf + segW / 2;
   for (const side of [-1, 1]) {
-    b.add(box(segW, WALL_H, t), wall, segX * side, WALL_H / 2, z1);
+    b.add(box(segW, WALL_H, t), wall, segX * side, WALL_H / 2, z1, PL);
     // boarded-up window
     b.add(box(2.4, 1.5, 0.08), '#3d405b', segX * side, 2.0, z1 + 0.22);
     for (let k = 0; k < 3; k++) b.add(box(2.7, 0.24, 0.08), '#a47148', segX * side, 1.5 + k * 0.5, z1 + 0.28, { rot: [0, 0, (k - 1) * 0.18] });
   }
-  b.add(box(doorHalf * 2, WALL_H - 3.0, t), wall, 0, 3.0 + (WALL_H - 3.0) / 2, z1);
+  b.add(box(doorHalf * 2, WALL_H - 3.0, t), wall, 0, 3.0 + (WALL_H - 3.0) / 2, z1, PL);
   for (let y = 0.25; y < 3; y += 0.36) b.add(box(doorHalf * 2, 0.32, 0.12), y % 0.72 < 0.36 ? '#8d99ae' : '#7a869c', 0, y + 0.1, z1);
   b.add(box(width + 0.6, 0.35, depth + 0.6), dark, 0, WALL_H + 0.17, cz, { roof: true });
   const tex = textTexture([signText], { w: 1024, h: 236, bg: '#f8f9fa', fg: '#d00000', border: '#d00000', radius: 40 });

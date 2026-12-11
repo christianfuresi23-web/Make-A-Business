@@ -135,11 +135,12 @@ export function cityHouses(blocks) {
   return out;
 }
 
+// facade colours of real streets: render in creams, ochres and greys, some brick, stone and concrete downtown
 const KIND_PALETTE = {
-  downtown: ['#9fb4c7', '#c9d6df', '#7d8fa3', '#b8c5d6', '#e3d5ca', '#a3b18a'],
-  residential: ['#f4a261', '#e9c46a', '#f6bd60', '#f7ede2', '#84a59d', '#f28482', '#cdb4db'],
-  commercial: ['#ffcad4', '#b5e2fa', '#f9dc5c', '#c1fba4', '#ffd6a5', '#bdb2ff'],
-  industrial: ['#8d99ae', '#a5a58d', '#b7b7a4', '#6b705c'],
+  downtown: ['#b9b3a8', '#a3a6a7', '#c9c1b2', '#8f9294', '#d3cbbd', '#a89e8f'],
+  residential: ['#e6d6b6', '#d8b48c', '#c98f66', '#ece3d2', '#9a5843', '#d9c28f', '#8b4c39'],
+  commercial: ['#ddd0b8', '#a8674c', '#e5dac6', '#b9ab95', '#cdbf9c', '#a7aa98'],
+  industrial: ['#8e9396', '#a19c91', '#7f8781', '#b0aca3'],
 };
 
 export function generateCity(seed = 1234) {
@@ -208,7 +209,7 @@ export function generateCity(seed = 1234) {
         if (a === 1 && b === 1) { blk.trees.push([ix0 + cw * 1.5, iz0 + rh * 1.5]); continue; }
         const x0 = ix0 + a * cw + 2.5, z0 = iz0 + b * rh + 2.5;
         if (rng.chance(0.2)) { blk.trees.push([x0 + cw / 2 - 2.5, z0 + rh / 2 - 2.5]); continue; }
-        addBox(blk, x0, z0, x0 + cw - 5, z0 + rh - 5, rng.float(4.5, 7.5), rng.pick(pal), { roof: rng.pick(['#b23a48', '#6d597a', '#355070', '#8d5524']) });
+        addBox(blk, x0, z0, x0 + cw - 5, z0 + rh - 5, rng.float(4.5, 7.5), rng.pick(pal), { roof: rng.pick(['#9c4a32', '#87452f', '#4b5056', '#6e4a3a']) });
       }
     } else if (kind === 'shops' || kind === 'commercial') {
       const pal = KIND_PALETTE.commercial;
@@ -248,7 +249,10 @@ export function generateCity(seed = 1234) {
             const lot = rotatedAabb(p, -LOT.w / 2 - 1, -LOT.d / 2 - 1, LOT.w / 2 + 1, LOT.d / 2 + 1, 0);
             if (x0 < lot.x1 && x1 > lot.x0 && z0 < lot.z1 && z1 > lot.z0) continue;
           }
-          addBox(blk, x0, z0, x1, z1, rng.float(5, 10), rng.pick(pal), { shop: true, awning: rng.pick(['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#ffb703']) });
+          const h = rng.float(5, 10), color = rng.pick(pal), awning = rng.pick(['#7c2f2c', '#2f5a4c', '#a8733a', '#2f4a63', '#4f5254']);
+          // a side-street shop would sit inside the corner shop already there (walls in the same plane flicker)
+          if (blk.buildings.some((o) => x0 < o.x1 && x1 > o.x0 && z0 < o.z1 && z1 > o.z0)) continue;
+          addBox(blk, x0, z0, x1, z1, h, color, { shop: true, awning });
         }
       }
       for (let k = 0; k < 3; k++) blk.trees.push([rng.float(ix0 + 18, ix1 - 18), rng.float(iz0 + 18, iz1 - 18)]);
@@ -259,7 +263,7 @@ export function generateCity(seed = 1234) {
       blk.props.push({ type: 'crates', x: ix1 - 10, z: iz1 - 10 });
     } else if (kind === 'police') {
       // station faces east (towards downtown)
-      const b = addBox(blk, ix0 + 14, iz0 + 10, ix1 - 4, iz1 - 10, 11, '#3d5a80', { police: true });
+      const b = addBox(blk, ix0 + 14, iz0 + 10, ix1 - 4, iz1 - 10, 11, '#d2c6ad', { police: true });
       blk.station = { x: b.x1 + 0.5, z: mz, door: [bb.x1 - 1.5, mz] };
       blk.props.push({ type: 'policecars', x: ix0 + 6, z: mz });
     } else if (kind === 'park') {

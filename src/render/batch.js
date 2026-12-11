@@ -1,6 +1,6 @@
 // Geometry batching: thousands of boxes become one vertex-coloured mesh (a handful of draw calls for the whole city).
 import * as THREE from 'three';
-import { VERTEX_TOON } from './materials.js';
+import { VERTEX_TOON, FACADE } from './materials.js';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 const UNIT_QUAD = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).toNonIndexed();
@@ -11,9 +11,15 @@ const eul = new THREE.Euler();
 const vp = new THREE.Vector3();
 const vs = new THREE.Vector3();
 const col = new THREE.Color();
+const col2 = new THREE.Color();
+/** A colour scaled by f (darker below 1). */
+function mixC(c, f) { return col2.set(c).multiplyScalar(f); }
 
 export class Batcher {
-  constructor() { this.p = []; this.n = []; this.c = []; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.s = []; this.surf = 0; }
+
+  /** Surface kind (see SURF in materials.js) given to everything added next; the facade material draws it. */
+  tag(surf = 0) { this.surf = surf; return this; }
 
   get count() { return this.p.length / 3; }
 
@@ -32,7 +38,85 @@ export class Batcher {
       const l = Math.hypot(nx, ny, nz) || 1;
       n.push(nx / l, ny / l, nz / l);
       this.c.push(c.r, c.g, c.b);
+      this.s.push(this.surf);
     }
+  }
+
+  /**
+   * A flat convex polygon with one normal. The winding is fixed up so the face looks along `out`
+   * (any vector pointing roughly outwards), so callers never have to think about vertex order.
+   */
+  poly(pts, color, out = null) {
+    const c = color && color.isColor ? color : col.set(color);
+    const a = pts[0], b = pts[1], d = pts[2];
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    let list = pts;
+    if (out && nx * out[0] + ny * out[1] + nz * out[2] < 0) { list = pts.slice().reverse(); nx = -nx; ny = -ny; nz = -nz; }
+    for (let i = 1; i < list.length - 1; i++) {
+      for (const v of [list[0], list[i], list[i + 1]]) {
+        this.p.push(v[0], v[1], v[2]);
+        this.n.push(nx, ny, nz);
+        this.c.push(c.r, c.g, c.b);
+        this.s.push(this.surf);
+      }
+    }
+  }
+
+  /**
+   * A pitched roof on walls that end at yWall over x0..x1 / z0..z1: two (gable) or four (hip) slopes with
+   * a real thickness, eaves that overhang, fascia boards, soffits, a ridge, and for a gable roof the
+   * triangular end walls in the wall colour. Ridge along x when alongX.
+   */
+  roof(kind, x0, z0, x1, z1, yWall, rise, { color, wall, trim = '#ece6da', alongX = true, eave = 0.45, verge = 0.3, thick = 0.16, roofSurf = 0, wallSurf = 0 } = {}) {
+    // local frame: a runs along the ridge, b across it; P() maps back to world space
+    const P = alongX ? (a, y, b) => [a, y, b] : (a, y, b) => [b, y, a];
+    const O = P; // directions swap axes the same way
+    const [a0, a1, b0, b1] = alongX ? [x0, x1, z0, z1] : [z0, z1, x0, x1];
+    const bc = (b0 + b1) / 2, hs = (b1 - b0) / 2, k = rise / hs;
+    const keep = this.surf;
+    if (kind === 'hip') {
+      const e = eave;
+      const yT = yWall + thick - e * k, yB = yWall - e * k, yR = yWall + thick + rise;
+      const half = Math.max(0, (a1 - a0) / 2 - hs), ac = (a0 + a1) / 2;
+      const r0 = ac - half, r1 = ac + half;
+      const A0 = a0 - e, A1 = a1 + e, B0 = b0 - e, B1 = b1 + e;
+      this.surf = roofSurf;
+      this.poly([P(A0, yT, B0), P(A1, yT, B0), P(r1, yR, bc), P(r0, yR, bc)], color, O(0, 1, -1));
+      this.poly([P(A1, yT, B1), P(A0, yT, B1), P(r0, yR, bc), P(r1, yR, bc)], color, O(0, 1, 1));
+      this.poly([P(A0, yT, B1), P(A0, yT, B0), P(r0, yR, bc)], color, O(-1, 1, 0));
+      this.poly([P(A1, yT, B0), P(A1, yT, B1), P(r1, yR, bc)], color, O(1, 1, 0));
+      this.surf = 0;
+      // fascia all round and a flat soffit under the overhang
+      this.poly([P(A0, yB, B0), P(A1, yB, B0), P(A1, yT, B0), P(A0, yT, B0)], trim, O(0, 0, -1));
+      this.poly([P(A0, yB, B1), P(A1, yB, B1), P(A1, yT, B1), P(A0, yT, B1)], trim, O(0, 0, 1));
+      this.poly([P(A0, yB, B0), P(A0, yB, B1), P(A0, yT, B1), P(A0, yT, B0)], trim, O(-1, 0, 0));
+      this.poly([P(A1, yB, B0), P(A1, yB, B1), P(A1, yT, B1), P(A1, yT, B0)], trim, O(1, 0, 0));
+      this.poly([P(A0, yB, B0), P(A1, yB, B0), P(A1, yB, B1), P(A0, yB, B1)], trim, [0, -1, 0]);
+      if (half > 0.05) { this.surf = roofSurf; this.box(...P(ac, yR + 0.03, bc), ...(alongX ? [half * 2, 0.1, 0.2] : [0.2, 0.1, half * 2]), mixC(color, 0.82)); }
+      this.surf = keep;
+      return;
+    }
+    const A0 = a0 - verge, A1 = a1 + verge;
+    const yT = yWall + thick - eave * k, yB = yWall - eave * k, yRT = yWall + thick + rise, yRB = yWall + rise;
+    for (const sd of [-1, 1]) {
+      const be = sd < 0 ? b0 - eave : b1 + eave;
+      this.surf = roofSurf;
+      this.poly([P(A0, yT, be), P(A1, yT, be), P(A1, yRT, bc), P(A0, yRT, bc)], color, O(0, 1, sd));
+      this.surf = 0;
+      this.poly([P(A0, yB, be), P(A1, yB, be), P(A1, yRB, bc), P(A0, yRB, bc)], trim, O(0, -1, -sd));
+      this.poly([P(A0, yB, be), P(A1, yB, be), P(A1, yT, be), P(A0, yT, be)], trim, O(0, 0, sd));
+      for (const [ae, sa] of [[A0, -1], [A1, 1]]) this.poly([P(ae, yT, be), P(ae, yRT, bc), P(ae, yRB, bc), P(ae, yB, be)], trim, O(sa, 0, 0));
+    }
+    // gable end walls
+    this.surf = wallSurf;
+    for (const [ae, sa] of [[a0, -1], [a1, 1]]) this.poly([P(ae, yWall, b0), P(ae, yWall, b1), P(ae, yWall + rise, bc)], wall, O(sa, 0, 0));
+    this.surf = roofSurf;
+    this.box(...P((a0 + a1) / 2, yRT + 0.03, bc), ...(alongX ? [A1 - A0, 0.1, 0.22] : [0.22, 0.1, A1 - A0]), mixC(color, 0.82));
+    this.surf = keep;
   }
 
   /** Box by centre. */
@@ -56,24 +140,12 @@ export class Batcher {
     this.addGeometry(UNIT_QUAD, m4, color);
   }
 
-  /** Gable roof: a rotated, squashed box whose top half sticks out of the walls. Long axis along x when alongX. */
-  gable(cx, yTop, cz, w, d, rise, color, alongX = true) {
-    const span = alongX ? d : w, len = alongX ? w : d;
-    const side = span / Math.SQRT2;
-    const r = new THREE.Matrix4().makeRotationX(Math.PI / 4);
-    const s1 = new THREE.Matrix4().makeScale(len, side, side);
-    const s2 = new THREE.Matrix4().makeScale(1, (rise * 2) / span, 1);
-    const rotY = new THREE.Matrix4().makeRotationY(alongX ? 0 : Math.PI / 2);
-    const t = new THREE.Matrix4().makeTranslation(cx, yTop, cz);
-    const m = t.multiply(rotY).multiply(s2).multiply(r).multiply(s1);
-    this.addGeometry(UNIT_BOX, m, color);
-  }
-
   build(material, { cast = true, receive = true } = {}) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (this.s.some((v) => v)) g.setAttribute('surf', new THREE.Uint8BufferAttribute(this.s, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
     const mesh = new THREE.Mesh(g, material);
@@ -131,12 +203,13 @@ export function compactGroup(src, { keep = [], cast = true } = {}) {
     if (!isPlain(o.material) || o.isInstancedMesh) { others.push(o); return; }
     const g = o.geometry.index ? nonIndexed(o.geometry) : o.geometry;
     rel.multiplyMatrices(inv, o.matrixWorld);
+    b.tag(o.material.userData.surf || 0);
     b.addGeometry(g, rel, o.material.color);
   });
   const out = new THREE.Group();
   out.position.copy(src.position); out.quaternion.copy(src.quaternion); out.scale.copy(src.scale);
   if (b.count) {
-    const mesh = b.build(VERTEX_MAT(), { cast });
+    const mesh = b.build(b.s.some((v) => v) ? FACADE : VERTEX_MAT(), { cast });
     mesh.geometry.userData.owned = true;
     out.add(mesh);
   }
