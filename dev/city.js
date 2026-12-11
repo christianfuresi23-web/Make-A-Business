@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import '@fontsource/lilita-one';
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/600.css';
 import { Engine } from '../src/render/engine.js';
 import { CityView } from '../src/render/cityview.js';
 import { generateCity, plotToWorld, BIZ } from '../src/sim/citygen.js';
@@ -7,7 +8,7 @@ import { BUSINESS_IDS } from '../src/config.js';
 import { setLanguage } from '../src/i18n.js';
 setLanguage('it');
 const q = new URLSearchParams(location.search);
-await document.fonts.load('40px "Lilita One"');
+await document.fonts.load('600 40px "Barlow Condensed"');
 const engine = new Engine(document.getElementById('c'), { quality: q.get('q') || 'medium', fov: 60 });
 const city = generateCity(12345);
 const t0 = performance.now();

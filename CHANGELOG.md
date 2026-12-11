@@ -1,5 +1,15 @@
 # Novità
 
+## v0.8.0
+
+- Account: nel menu, in alto a destra, clicchi **Accedi** ed entri con Google oppure con nome utente e password. Profilo e partite vengono salvati anche online e li ritrovi su un altro computer. Un account nuovo riceve il profilo e le partite che avevi da ospite; senza internet si continua a giocare e le modifiche vengono caricate appena torna la connessione
+- Colpo grosso in una villa: davanti alla porta di casa scassini la serratura col grimaldello premendo Spazio al momento giusto (al quinto errore scatta l'allarme). Dentro apri il caveau col PassFinder del telefono (gratis, circa 20 secondi) o col supercomputer; l'allarme scatta poco dopo, quindi esci col bottino e portalo al compratore
+- Nuova app Dark Web sul telefono: grimaldelli ($50), supercomputer ($10.000) e disabilitatore di allarmi ($30.000: la polizia non arriva, fino a 3 volte al giorno)
+- In carcere esci dalla cella e giri per la centrale; l'uscita resta chiusa fino alla fine della pena
+- Grafica nuova: personaggi lisci con camminata, corsa e salti più naturali; auto con carrozzerie arrotondate e ruote vere; palazzi con tetti, mattoni, intonaco e piastrelle; luce più realistica
+- Scritte e interfaccia più sobrie, con il carattere Barlow
+- Corretto: le ruote anteriori traballavano quando sterzavi
+
 ## v0.7.0
 
 - Aggiornamento automatico: all'avvio il gioco controlla se su GitHub c'è una Release più nuova e mostra «Nuova versione disponibile! Aggiorna ora!». Cliccando, scarica il nuovo .exe nella stessa cartella, si chiude, toglie la versione vecchia e riparte con quella nuova. I salvataggi restano

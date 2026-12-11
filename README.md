@@ -20,7 +20,8 @@ Il gioco è **gratuito** ed è disponibile in **italiano, inglese e spagnolo**.
 > **Avviso di Windows SmartScreen:** l'eseguibile non è firmato digitalmente (un certificato costa centinaia di euro
 > l'anno), quindi Windows potrebbe mostrare «Windows ha protetto il PC». Clicca **Ulteriori informazioni → Esegui comunque**.
 
-I salvataggi restano sul tuo PC (cartella `%APPDATA%\Make A Business`).
+I salvataggi restano sul tuo PC (cartella `%APPDATA%\Make A Business`). Se accedi con un account vengono salvati anche online:
+vedi [Account e salvataggi online](#account-e-salvataggi-online).
 
 ### Aggiornamenti
 
@@ -35,7 +36,7 @@ con la versione nuova (i salvataggi restano). Serve che il repository sia pubbli
 | **W A S D** | Muoversi |
 | **Mouse** | Guardarsi intorno (clic sulla finestra per catturare il mouse) |
 | **Shift** | Correre |
-| **Spazio** | Saltare (in auto: freno a mano e derapata) |
+| **Spazio** | Saltare (in auto: freno a mano e derapata; alla porta di una villa: scassinare la serratura) |
 | **Shift** (in auto) | Nitro |
 | **E** | Interagire (rispondere ai clienti, armadio, distributore, mazze, salire e scendere dall'auto; tieni premuto per rapinare, borseggiare, hackerare, riparare, afferrare un amico stordito) |
 | **F** | Azione secondaria (versare l'incasso in banca, comprare da un altro giocatore; in auto: far salire e scendere i clienti del taxi, consegnare) |
@@ -59,9 +60,27 @@ La connessione è peer-to-peer (WebRTC) e usa il server pubblico gratuito di Pee
 Alcune reti molto restrittive (scuola, ufficio) possono bloccarla: in quel caso si gioca solo in locale con i bot.
 Il salvataggio della partita multigiocatore resta a chi ospita.
 
+## Account e salvataggi online
+
+Per giocare non serve un account: senza accedere giochi come ospite, e profilo e partite restano solo su quel computer.
+Con un account vengono salvati anche online e li ritrovi su un altro computer.
+
+Nel menu clicca **Accedi**, in alto a destra, e scegli **Continua con Google** oppure **nome utente e password**
+(la prima volta, scheda **Crea account**). Nell'.exe l'accesso con Google si apre nel browser: completalo lì e torna al gioco.
+
+- **Cosa viene salvato:** il profilo (nome, aspetto, gettoni d'oro e oggetti) e i 3 salvataggi. Le impostazioni (mouse, volume, grafica…) restano di ogni computer.
+- **Il primo accesso:** se l'account è nuovo, ci vengono copiati il profilo e le partite che avevi da ospite su quel computer.
+  Se l'account ha già dei dati online, il gioco usa quelli; le partite da ospite restano sul computer e le ritrovi uscendo dall'account.
+- **Senza internet** si continua a giocare: le modifiche restano sul computer e vengono caricate appena torna la connessione.
+  Il pallino accanto al nome è verde quando è tutto online, giallo mentre carica, grigio senza connessione
+  e rosso se il salvataggio online non risponde.
+- **Lo stesso salvataggio su due computer:** vale la versione salvata per ultima.
+- **Nome utente e password:** all'account non è collegata nessuna email, quindi una password dimenticata non si può recuperare.
+- **Esci dall'account**, nella stessa schermata, per tornare ai dati da ospite di quel computer.
+
 ## Come si gioca
 
-- **Menu:** nuova partita, carica partita (massimo **3 salvataggi**: per crearne un quarto ne devi cancellare uno), unisciti a un amico, impostazioni (sensibilità del mouse, lingua, volume, grafica, campo visivo, inverti asse Y).
+- **Menu:** nuova partita, carica partita (massimo **3 salvataggi**: per crearne un quarto ne devi cancellare uno), unisciti a un amico, impostazioni (sensibilità del mouse, lingua, volume, grafica, campo visivo, inverti asse Y). In alto a destra **Accedi** per l'[account](#account-e-salvataggi-online).
 - **Lobby:** personalizza il personaggio all'**armadio** (vestiti e accessori) e compra oggetti utili al **distributore** con i **gettoni d'oro**, poi entra nel furgone.
 - **La giornata:** si parte dal giorno 1 con **$2.500**; i soldi restano da un giorno all'altro. La giornata va dalle 08:00 alle 20:00.
 - **Quota giornaliera:** ogni giorno devi guadagnare almeno la quota (vendite e lavoretti, meno quello che ti rubano dalla cassa):
@@ -115,13 +134,25 @@ Il salvataggio della partita multigiocatore resta a chi ospita.
 ### Lavoretti illegali e polizia
 
 - I lavoretti extra pagano **+10% per ogni livello** della tua attività in quella partita.
-- **Colpo grosso** (app Lavoretti, uno al giorno): da **$5.000 a $9.000**. Tieni premuto E sul posto per 10 secondi, poi scatta l'allarme (3 stelle) e devi portare il bottino al compratore. Se ti arrestano col bottino ti chiudono **per sempre la filiale**; se hai un solo edificio, **la tua attività chiude per sempre**.
+- **Colpo grosso** (app Lavoretti, uno al giorno): da **$5.000 a $9.000** in una villa segnata sulla mappa.
+  1. Davanti alla porta di casa scassini la serratura col **grimaldello**: premi **Spazio** quando passa sulla zona verde, per 4 volte.
+     Al quinto errore il grimaldello si spezza, scatta l'allarme e arriva la polizia. Se un agente ti vede armeggiare con la porta, ti insegue.
+  2. Dentro casa trovi il **caveau** e lo apri col **PassFinder** del telefono (gratis, circa 20 secondi; dentro nessuno ti vede)
+     oppure col **supercomputer** (6 secondi).
+  3. Prendi il bottino ed esci: l'allarme scatta 5 secondi dopo l'apertura del caveau (15 col supercomputer) e se resti
+     in casa altri 30 secondi la polizia entra. Poi porti il bottino al compratore.
+
+  Se ti arrestano col bottino ti chiudono **per sempre la filiale**; se hai un solo edificio, **la tua attività chiude per sempre**.
+- **Dark Web** (app del telefono): **grimaldelli** ($50, ne consumi uno a tentativo, massimo 20), **supercomputer** ($10.000)
+  e **disabilitatore di allarmi** ($30.000): quando scatta un allarme la polizia non arriva, anche se rubi. Funziona 3 volte
+  al giorno e si accende o spegne dall'app. Supercomputer e disabilitatore restano tuoi per tutta la partita.
 - La polizia ti insegue **solo se ti vede**: fuori dalla sua vista va dove ti ha visto l'ultima volta e poi ti cerca nei dintorni.
 
 Tutti possono fare i **lavoretti illegali** (facoltativi). I soldi rubati arrivano subito nel portafoglio, ma se qualcuno ti vede
 diventi **ricercato** e una pattuglia arriva in pochi secondi: scappa e nasconditi finché non ti perdono di vista.
 Da **2 stelle** la polizia ti insegue anche in auto, da **3 stelle** usa il **taser** quando è vicina.
-Se ti prendono, la polizia **sequestra i soldi rubati**, paghi una **multa**, finisci **in cella** fino alla fine della pena e il tuo business resta **chiuso**.
+Se ti prendono, la polizia **sequestra i soldi rubati**, paghi una **multa**, finisci **in centrale** fino alla fine della pena e il tuo business resta **chiuso**.
+In centrale puoi uscire dalla cella e girare liberamente, ma l'uscita resta chiusa.
 Solo allora i clienti scoprono che il titolare è un criminale e arriva la recensione negativa.
 Per difenderti dai ladri puoi comprare un **allarme** o assumere una **guardia giurata**.
 
@@ -148,8 +179,40 @@ npm run peer-server
 poi apri `http://localhost:5173/?peerhost=127.0.0.1&peerport=9000&peerpath=/mab` in due finestre.
 Con `?daylen=60` la giornata dura 60 secondi invece di 7 minuti.
 
-Tecnologie: [three.js](https://threejs.org) (grafica 3D), [PeerJS](https://peerjs.com) (multigiocatore), [Vite](https://vite.dev), [Electron](https://www.electronjs.org) + electron-builder (eseguibile Windows).
-Caratteri: Lilita One e Nunito (SIL Open Font License).
+### Account e salvataggi online (Firebase)
+
+Gli account usano Firebase Authentication e Cloud Firestore (basta il piano gratuito). Senza configurazione il gioco funziona
+come prima: tutto resta sul computer e la schermata dell'account dice che il salvataggio online non è attivo.
+
+1. Crea un progetto nella [console di Firebase](https://console.firebase.google.com).
+2. **Authentication → Metodo di accesso:** attiva **Email/password** e **Google**. Gli account con nome utente usano un
+   indirizzo finto (`nome@players.makeabusiness.invalid`) che non riceve email.
+3. **Firestore Database → Crea database**, poi nella scheda **Regole** incolla il contenuto di [`firestore.rules`](firestore.rules)
+   e pubblica: ogni giocatore può leggere e scrivere solo i propri dati.
+4. **Impostazioni progetto → Le tue app → Web:** registra un'app web e copia `apiKey`, `authDomain`, `projectId` e `appId`
+   in `.env.local` (parti da [`.env.example`](.env.example)). Questi valori finiscono dentro il gioco e non sono segreti.
+5. Solo per Google nell'.exe: nella [Google Cloud console](https://console.cloud.google.com/apis/credentials) dello stesso progetto
+   scegli **Crea credenziali → ID client OAuth → App desktop** e copia ID client e client secret in `VITE_GOOGLE_DESKTOP_CLIENT_ID`
+   e `VITE_GOOGLE_DESKTOP_CLIENT_SECRET`. Se il client è in un altro progetto Google Cloud, aggiungi il suo ID nelle impostazioni
+   del provider Google di Firebase (*Safelist client IDs from external projects*). Il client secret di un'app desktop finisce
+   dentro l'.exe: Google non lo considera segreto e l'accesso è protetto con PKCE, ma tienilo comunque fuori dal repository.
+6. Per l'.exe costruito su GitHub: **Settings → Secrets and variables → Actions → New repository secret**, un secret per
+   ognuno dei sei valori, con gli stessi nomi. Il workflow `windows-exe.yml` li passa alla build; senza, l'.exe funziona ma senza account.
+7. Riavvia `npm run dev` (Vite legge `.env.local` all'avvio) o rifai `npm run dist:win`.
+
+Nel browser l'accesso con Google funziona su `localhost`; se pubblichi il gioco su un sito, aggiungi il suo dominio in
+**Authentication → Impostazioni → Domini autorizzati**.
+
+Per provare senza un progetto Firebase:
+
+- `http://localhost:5173/?cloud=mock` usa un server finto dentro il browser (solo con `npm run dev`, non entra nella build).
+  Aggiungi `&cloudOffline=1` per simulare la connessione assente.
+- Con gli [emulatori di Firebase](https://firebase.google.com/docs/emulator-suite) (`firebase emulators:start --only auth,firestore`)
+  metti in `.env.local` una chiave qualsiasi (`VITE_FIREBASE_API_KEY=demo-key`), un progetto che inizia con `demo-`
+  (`VITE_FIREBASE_PROJECT_ID=demo-mab`) e togli il commento alle righe `VITE_FIREBASE_AUTH_EMULATOR` e `VITE_FIRESTORE_EMULATOR`.
+
+Tecnologie: [three.js](https://threejs.org) (grafica 3D), [PeerJS](https://peerjs.com) (multigiocatore), [Vite](https://vite.dev), [Electron](https://www.electronjs.org) + electron-builder (eseguibile Windows), [Firebase](https://firebase.google.com) (account e salvataggi online).
+Caratteri: Barlow e Barlow Condensed (SIL Open Font License).
 
 ## Licenza
 
