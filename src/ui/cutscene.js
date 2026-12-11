@@ -98,13 +98,9 @@ export class Cutscene {
       dp.z += (bz - dp.z) * Math.min(1, dt * 4);
       this.driver.root.rotation.y = ry;
     }
-    this.me.update(dt, anim === ANIM.walk ? ANIM.escorted : (T > 12.5 ? ANIM.escorted : ANIM.idle));
+    // hands behind the back; the legs walk on their own at the speed the body moves
+    this.me.update(dt, anim === ANIM.walk || T > 12.5 ? ANIM.escorted : ANIM.idle);
     this.driver.update(dt, anim);
-    if (anim === ANIM.walk) {
-      // escorted walk keeps the legs moving
-      this.me.legs[0].rotation.x = Math.sin(T * 8) * 0.5;
-      this.me.legs[1].rotation.x = -Math.sin(T * 8) * 0.5;
-    }
     // dialogue
     if (T > 4.2 && !this.said.plead) { this.said.plead = true; this.say(c.myName(), t('cut.plead')); }
     if (T > 8.2 && !this.said.driver) {

@@ -15,7 +15,10 @@ export class Controller {
     this.camera = camera;
     this.pos = new THREE.Vector3();
     this.vy = 0;
+    this.vx = 0; this.vz = 0; // ground velocity: it builds up and dies down instead of jumping to full speed
     this.ry = 0;           // body facing
+    this.airT = 0;         // time since we left the ground (a jump still works just after walking off an edge)
+    this.jumpBuf = 0;      // a jump pressed just before landing still happens
     this.yaw = Math.PI;    // camera yaw
     this.pitch = 0.32;
     this.dist = 4.6;
@@ -31,7 +34,7 @@ export class Controller {
 
   teleport(x, y, z, ry) {
     this.pos.set(x, y, z);
-    this.vy = 0;
+    this.vy = 0; this.vx = 0; this.vz = 0;
     this.ry = ry;
     this.yaw = ry + Math.PI;
     this.camDist = this.dist;
@@ -60,22 +63,34 @@ export class Controller {
     const moving = mx !== 0 || mz !== 0;
     const run = moving && (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'));
     const speed = (run ? MOVE.run : MOVE.walk) * this.speedMult;
-    let vx = 0, vz = 0;
+    let wx = 0, wz = 0; // the velocity the stick asks for
     if (moving) {
       const l = Math.hypot(mx, mz);
       mx /= l; mz /= l;
       // camera-relative: forward is where the camera looks
       const fx = Math.sin(this.yaw + Math.PI), fz = Math.cos(this.yaw + Math.PI);
       const rx = Math.sin(this.yaw + Math.PI / 2 + Math.PI), rz = Math.cos(this.yaw + Math.PI / 2 + Math.PI);
-      vx = (fx * mz + rx * mx) * speed;
-      vz = (fz * mz + rz * mx) * speed;
-      const target = Math.atan2(vx, vz);
-      this.ry = this.first ? this.yaw + Math.PI : angleLerp(this.ry, target, 1 - Math.exp(-14 * dt));
+      wx = (fx * mz + rx * mx) * speed;
+      wz = (fz * mz + rz * mx) * speed;
+      const target = Math.atan2(wx, wz);
+      this.ry = this.first ? this.yaw + Math.PI : angleLerp(this.ry, target, 1 - Math.exp(-(this.grounded ? 12 : 4) * dt));
     } else if (this.first) this.ry = this.yaw + Math.PI;
+    // speed up and slow down over a few tenths of a second; in the air you keep the momentum you jumped with
+    if (this.frozen) { this.vx = 0; this.vz = 0; } else {
+      const a = this.grounded ? (moving ? MOVE.accel : MOVE.decel) : MOVE.air;
+      const dx = wx - this.vx, dz = wz - this.vz, d = Math.hypot(dx, dz), st = a * dt;
+      if (d <= st) { this.vx = wx; this.vz = wz; } else { this.vx += (dx / d) * st; this.vz += (dz / d) * st; }
+    }
+    const vx = this.vx, vz = this.vz;
 
-    // jump and gravity
-    if (!this.frozen && this.grounded && inp.wasPressed('Space')) { this.vy = MOVE.jump; this.grounded = false; this.jumped = true; }
-    this.vy -= MOVE.gravity * dt;
+    // jump (a moment of grace after walking off an edge, and for a press just before landing) and gravity:
+    // heavier on the way down, so a jump pops up and drops instead of floating
+    this.airT = this.grounded ? 0 : this.airT + dt;
+    this.jumpBuf = !this.frozen && inp.wasPressed('Space') ? 0.12 : Math.max(0, this.jumpBuf - dt);
+    if (!this.frozen && this.jumpBuf > 0 && this.vy <= 0.01 && (this.grounded || this.airT < 0.1)) {
+      this.vy = MOVE.jump; this.grounded = false; this.jumped = true; this.jumpBuf = 0; this.airT = 1;
+    }
+    this.vy -= (this.vy > 0 ? MOVE.gravity : MOVE.fall) * dt;
 
     // move with sub-steps so fast players don't tunnel through thin walls
     const steps = Math.max(1, Math.ceil((Math.hypot(vx, vz) * dt) / 0.25));
@@ -117,11 +132,17 @@ export class Controller {
       if (!this.grounded && this.vy < -9) this.landed = true;
       y = floor; this.vy = 0; this.grounded = true;
     } else if (y > floor + 0.05) this.grounded = false;
+    // pushing into a wall doesn't store speed: keep only what the body really did
+    if (dt > 0) {
+      const ax = (x - this.pos.x) / dt, az = (z - this.pos.z) / dt;
+      if (Math.hypot(ax, az) < Math.hypot(vx, vz) - 0.3) { this.vx = ax; this.vz = az; }
+    }
     this.pos.set(x, y, z);
 
+    const sp = Math.hypot(this.vx, this.vz);
     if (!this.grounded) this.anim = ANIM.air;
-    else this.anim = moving ? (run ? ANIM.run : ANIM.walk) : ANIM.idle;
-    return { moving, run };
+    else this.anim = moving || sp > 0.5 ? (run || sp > MOVE.walk * this.speedMult + 0.4 ? ANIM.run : ANIM.walk) : ANIM.idle;
+    return { moving: moving || sp > 0.5, run };
   }
 
   /** Places the camera behind the player, pulled in when a wall is in the way. */
@@ -129,7 +150,7 @@ export class Controller {
     const head = this.camLook.set(this.pos.x, this.pos.y + HEAD, this.pos.z);
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     if (this.first) {
-      const eye = new THREE.Vector3(this.pos.x, this.pos.y + 1.45, this.pos.z);
+      const eye = new THREE.Vector3(this.pos.x, this.pos.y + 1.6, this.pos.z);
       this.camera.position.copy(eye);
       const dir = new THREE.Vector3(Math.sin(this.yaw + Math.PI) * cp, -sp, Math.cos(this.yaw + Math.PI) * cp);
       this.camera.lookAt(eye.clone().add(dir));

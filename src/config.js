@@ -198,7 +198,8 @@ export const POLICE = {
   beatEvery: [18, 32],      // a patrol is sent near a random player this often
 };
 
-export const MOVE = { walk: 4.4, run: 7.8, jump: 6.6, gravity: 18 };
+// m/s and m/s²: a jump peaks at about 0.85 m and is over in half a second (heavier on the way down)
+export const MOVE = { walk: 4.4, run: 7.8, jump: 6.4, gravity: 24, fall: 30, accel: 22, decel: 28, air: 5 };
 
 // Cars: bought from the phone, parked next to your shop every morning.
 export const CAR = {
