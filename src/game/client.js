@@ -18,7 +18,7 @@ import { VehicleController } from './vehicle.js';
 import { ChatUI } from '../ui/chat.js';
 import { CityView } from '../render/cityview.js';
 import { Character, npcAppearance, ANIM, jailOutfit } from '../render/character.js';
-import { makeVan, makeCar } from '../render/props.js';
+import { makeVan, makeCar, WHEEL_R } from '../render/props.js';
 import { Controller, rayBoxes } from './controller.js';
 import { Hud } from '../ui/hud.js';
 import { LobbyUI } from '../ui/lobbyui.js';
@@ -1158,7 +1158,7 @@ export class GameClient {
         c.steer = damp(c.steer || 0, Math.max(-0.45, Math.min(0.45, want)), 8, dt);
         steer = c.steer;
       }
-      const spin = (c.v || 0) * dt / 0.39;
+      const spin = (c.v || 0) * dt / WHEEL_R;
       for (const w of c.mesh.userData.wheels || []) {
         w.rotation.x += spin;
         w.rotation.y = w.userData.front ? steer : 0;
