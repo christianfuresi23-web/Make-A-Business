@@ -214,6 +214,7 @@ const RAW = {
   bot: `<rect x="4.6" y="7.4" width="14.8" height="11.4" rx="3.2" fill="${GR}"/><circle cx="9.4" cy="12.6" r="1.8" fill="${B}"/><circle cx="14.6" cy="12.6" r="1.8" fill="${B}"/>
     <path d="M12 7.4V4.6"/><circle cx="12" cy="3.6" r="1.3" fill="${R}"/><path d="M9.6 16.2h4.8"/><path d="M2.6 11v4M21.4 11v4" stroke-width="2"/>`,
   user: person(R),
+  account: person(B),
   customer: `<circle cx="12" cy="12" r="9.2" fill="${Y}"/><circle cx="9" cy="10.2" r="1.1" fill="${INK}" stroke="none"/><circle cx="15" cy="10.2" r="1.1" fill="${INK}" stroke="none"/>
     <path d="M8 14.2a4.6 4.6 0 0 0 8 0" stroke-width="1.7"/>`,
   businessman: `<rect x="3" y="7.4" width="18" height="12.6" rx="2" fill="${BR}"/><path d="M9 7.4V5.6A1.6 1.6 0 0 1 10.6 4h2.8A1.6 1.6 0 0 1 15 5.6v1.8"/>

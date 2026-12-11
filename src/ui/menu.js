@@ -1,10 +1,12 @@
-// Main menu: new game / load game (3 save slots), join a friend, settings.
+// Main menu: new game / load game (3 save slots), join a friend, settings, account.
 import { h, clear, put } from './dom.js';
 import { icon } from './icons.js';
 import { t } from '../i18n.js';
 import { listSlots, deleteSlot, readSlot, firstFreeSlot, saveProfile } from '../storage.js';
 import { GAME_VERSION, MAX_SLOTS } from '../config.js';
 import { settingsPanel } from './settings.js';
+import { accountChip, accountScreen } from './account.js';
+import { accountState, onAccount, flushAccount } from '../cloud/account.js';
 
 export class MainMenu {
   constructor(app) {
@@ -12,6 +14,21 @@ export class MainMenu {
     this.el = h('div.menu');
     this.screen = 'home';
     this.error = null;
+    this.dispose = null; // unsubscribes the current screen
+    this.chip = null;
+    this.waitingShown = false;
+    onAccount((st) => this.onAccountChange(st));
+  }
+
+  onAccountChange(st) {
+    if (!this.el.parentNode) return;
+    if (this.chip?.isConnected) {
+      const chip = accountChip(() => this.go('account'));
+      this.chip.replaceWith(chip);
+      this.chip = chip;
+    }
+    // the slot screens wait for the online copy, then show it
+    if ((this.screen === 'new' || this.screen === 'load') && st.waiting !== this.waitingShown) this.render();
   }
 
   show(screen = 'home', error = null) {
@@ -21,17 +38,25 @@ export class MainMenu {
     this.render();
   }
 
-  hide() { this.el.remove(); }
+  hide() {
+    this.dispose?.();
+    this.dispose = null;
+    this.el.remove();
+  }
 
   go(screen) { this.app.audio.play('click'); this.screen = screen; this.error = null; this.render(); }
 
   render() {
     const app = this.app;
+    this.dispose?.();
+    this.dispose = null;
     const el = clear(this.el);
     el.classList.toggle('home', this.screen === 'home');
     const prof = app.profile;
+    this.chip = accountChip(() => this.go('account'));
     el.append(
       h('div.profile',
+        this.chip,
         h('input.namebox', {
           value: prof.name, maxLength: 16, placeholder: t('menu.name'),
           on: { change: (e) => { prof.name = e.target.value.trim().slice(0, 16) || prof.name; saveProfile(prof); app.refreshLocalAppearance?.(); } },
@@ -49,7 +74,16 @@ export class MainMenu {
           h('button.btn.big.plate', { on: { click: () => this.go('load') } }, t('menu.load')),
           h('button.btn.big.plate', { on: { click: () => this.go('join') } }, t('menu.join')),
           h('button.btn.big.plate', { on: { click: () => this.go('settings') } }, t('menu.settings')),
-          app.isElectron ? h('button.btn.big.ghost', { on: { click: () => window.close() } }, t('menu.quit')) : null,
+          app.isElectron ? h('button.btn.big.ghost', {
+            on: {
+              click: async (e) => {
+                // upload what the account still has queued, then close
+                e.currentTarget.disabled = true;
+                await flushAccount(3000);
+                window.close();
+              },
+            },
+          }, t('menu.quit')) : null,
         ),
       );
     } else if (this.screen === 'new' || this.screen === 'load') {
@@ -58,6 +92,10 @@ export class MainMenu {
       el.append(this.joinScreen());
     } else if (this.screen === 'settings') {
       el.append(h('div.panel.menu-screen', h('h2', t('settings.title')), settingsPanel(app, { onBack: () => this.go('home') })));
+    } else if (this.screen === 'account') {
+      const scr = accountScreen(app, { onBack: () => this.go('home') });
+      this.dispose = scr.dispose;
+      el.append(scr.el);
     }
   }
 
@@ -65,10 +103,13 @@ export class MainMenu {
     const app = this.app;
     const slots = listSlots();
     const full = firstFreeSlot() === null;
+    const waiting = accountState().waiting;
+    this.waitingShown = waiting;
     const panel = h('div.panel.menu-screen');
     panel.append(h('h2', mode === 'new' ? t('slots.newTitle') : t('slots.loadTitle')));
-    if (mode === 'new' && full) panel.append(h('div.notice', t('slots.full')));
-    if (mode === 'load' && slots.every((s) => !s)) panel.append(h('div.notice.info', t('slots.noSaves')));
+    if (waiting) panel.append(h('div.notice.info.waitline', h('span.spinner'), h('span', t('acct.waitSync'))));
+    else if (mode === 'new' && full) panel.append(h('div.notice', t('slots.full')));
+    else if (mode === 'load' && slots.every((s) => !s)) panel.append(h('div.notice.info', t('slots.noSaves')));
     const grid = h('div.slots');
     for (let i = 1; i <= MAX_SLOTS; i++) {
       const s = slots[i - 1];
@@ -83,8 +124,9 @@ export class MainMenu {
           h('div.meta', t('slots.saved', { date })),
         );
         const actions = h('div.actions');
-        if (mode === 'load') actions.append(h('button.btn.small.green', { on: { click: () => { app.audio.play('click'); app.startHost({ slot: i, save: readSlot(i) }); } } }, t('slots.play')));
+        if (mode === 'load') actions.append(h('button.btn.small.green', { disabled: waiting, on: { click: () => { app.audio.play('click'); app.startHost({ slot: i, save: readSlot(i) }); } } }, t('slots.play')));
         actions.append(h('button.btn.small.red', {
+          disabled: waiting,
           on: {
             click: () => {
               app.audio.play('click');
@@ -101,7 +143,7 @@ export class MainMenu {
       } else {
         card.append(h('div.no', t('slots.slot', { n: i })), h('div.name', t('slots.empty')));
         if (mode === 'new') {
-          card.append(h('div.actions', h('button.btn.small.green', { on: { click: () => { app.audio.play('click'); app.startHost({ slot: i, save: null }); } } }, t('slots.create'))));
+          card.append(h('div.actions', h('button.btn.small.green', { disabled: waiting, on: { click: () => { app.audio.play('click'); app.startHost({ slot: i, save: null }); } } }, t('slots.create'))));
         }
       }
       grid.append(card);

@@ -19,6 +19,7 @@ import { h } from './ui/dom.js';
 import { icon, preloadIconImages } from './ui/icons.js';
 import { checkForUpdate } from './ui/update.js';
 import { MAP_ICONS } from './ui/maprender.js';
+import { bootAccount, startAccount, refreshAccount, accountState } from './cloud/account.js';
 
 const NAMES = ['Boss', 'Tycoon', 'Capo', 'Mogul', 'Shark', 'Jefe'];
 
@@ -27,10 +28,8 @@ class App {
     this.settings = loadSettings();
     setLanguage(this.settings.language);
     this.profile = loadProfile();
-    if (!this.profile.name) {
-      this.profile.name = `${NAMES[Math.floor(Math.random() * NAMES.length)]}${Math.floor(100 + Math.random() * 900)}`;
-      saveProfile(this.profile);
-    }
+    this.ensureProfileName();
+    this.profileStale = false;
     this.isElectron = /electron/i.test(navigator.userAgent);
     this.canvas = document.getElementById('game');
     this.uiRoot = document.getElementById('ui');
@@ -55,10 +54,39 @@ class App {
     });
     document.documentElement.lang = getLanguage();
     this.showMenu();
+    // signed-in account: check the sign-in and sync the online copy (nothing happens without a Firebase config)
+    startAccount(this);
     // desktop .exe: is there a newer version on GitHub?
     setTimeout(() => checkForUpdate(this.uiRoot), 1500);
     this.last = performance.now();
     requestAnimationFrame((now) => this.loop(now));
+  }
+
+  ensureProfileName() {
+    if (this.profile.name) return;
+    const acct = accountState().account;
+    this.profile.name = acct?.name ? acct.name.slice(0, 16)
+      : `${NAMES[Math.floor(Math.random() * NAMES.length)]}${Math.floor(100 + Math.random() * 900)}`;
+    saveProfile(this.profile);
+  }
+
+  /** After signing in or out: the profile (name, look, tokens) now comes from another copy. */
+  reloadProfile() {
+    if (this.session) { this.profileStale = true; return; }
+    this.profile = loadProfile();
+    this.ensureProfileName();
+    this.refreshLocalAppearance();
+    this.menu.render();
+  }
+
+  /** Newer data arrived from the account's online copy. */
+  onAccountData(changed) {
+    if (this.session) {
+      if (changed.includes('profile')) this.profileStale = true;
+      return;
+    }
+    if (changed.includes('profile')) this.reloadProfile();
+    else this.menu.render();
   }
 
   applySettings() {
@@ -71,6 +99,12 @@ class App {
 
   // ------------------------------------------------------------------ menu
   showMenu(error = null) {
+    if (this.profileStale) {
+      this.profileStale = false;
+      this.profile = loadProfile();
+      this.ensureProfileName();
+      this.menuChar?.setAppearance(this.profile.appearance);
+    }
     this.engine.setPreset('lobby');
     this.engine.setFog(30, 120);
     this.engine.setPost(true);
@@ -86,6 +120,7 @@ class App {
     this.menuChar.root.visible = true;
     this.menu.show('home', error);
     this.audio.setMusic('day');
+    refreshAccount();
   }
 
   refreshLocalAppearance() {
@@ -165,6 +200,8 @@ class App {
 }
 
 async function boot() {
+  // before anything reads the profile or the saves: they may belong to the account signed in last time
+  bootAccount();
   try {
     await Promise.all(['600 40px "Barlow Condensed"', '500 40px "Barlow Condensed"', '600 16px Barlow', '500 16px Barlow']
       .map((f) => document.fonts.load(f)));

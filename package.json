@@ -21,6 +21,7 @@
     "@fontsource/barlow-condensed": "^5.3.1",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
+    "firebase": "^13.5.0",
     "peer": "^1.0.2",
     "peerjs": "^1.5.5",
     "three": "^0.187.0",

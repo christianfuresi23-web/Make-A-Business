@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 const { pickRelease, updateScript } = require('./updater.cjs');
+const { googleSignIn } = require('./oauth.cjs');
 
 const REPO = 'christianfuresi23-web/Make-A-Business';
 const UA = { 'User-Agent': 'MakeABusiness-updater', Accept: 'application/vnd.github+json' };
@@ -102,6 +103,39 @@ ipcMain.handle('update:install', () => {
   fs.writeFileSync(script, updateScript(exe, update.file, update.finalExe));
   spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   setTimeout(() => app.quit(), 300);
+  return true;
+});
+
+// ------------------------------------------------------------------ "Continue with Google" (see oauth.cjs)
+let googleAbort = null;
+
+ipcMain.handle('account:google', async (_event, opts) => {
+  const clientId = String(opts?.clientId || '');
+  const clientSecret = String(opts?.clientSecret || '');
+  if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(clientId) || !clientSecret) return { ok: false, code: 'not-configured' };
+  googleAbort?.abort();
+  const ctrl = new AbortController();
+  googleAbort = ctrl;
+  const page = opts?.page || {};
+  try {
+    const tokens = await googleSignIn({
+      clientId,
+      clientSecret,
+      signal: ctrl.signal,
+      openExternal: (url) => shell.openExternal(url),
+      text: { ok: String(page.ok || ''), fail: String(page.fail || '') },
+    });
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+    return { ok: true, idToken: tokens.idToken };
+  } catch (e) {
+    return { ok: false, code: (e && e.code) || 'exchange' };
+  } finally {
+    if (googleAbort === ctrl) googleAbort = null;
+  }
+});
+
+ipcMain.handle('account:google-cancel', () => {
+  googleAbort?.abort();
   return true;
 });
 

@@ -154,6 +154,44 @@ kbd {
 .code-input { font-family: var(--font-title); font-weight: 600; font-size: 44px; letter-spacing: 12px; text-transform: uppercase; text-align: center; width: 100%; border: 1px solid var(--line2); border-radius: 10px; padding: 10px; background: #fff; color: var(--ink); outline: none; }
 .code-input:focus { border-color: var(--enamel); box-shadow: 0 0 0 3px rgba(36, 84, 140, 0.18); }
 
+/* ---------- account: the button next to the name, and the account screen */
+.acct { display: inline-flex; align-items: center; gap: 8px; height: 40px; max-width: 240px; padding: 0 14px 0 11px; background: var(--plate); color: var(--on-plate); border: 1px solid var(--line-dark); border-radius: 8px; font-size: 15px; }
+.acct:hover { background: var(--plate-hi); }
+.acct .gi { width: 20px; height: 20px; }
+.acct .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #8d959c; }
+.dot.ok { background: var(--money-hi); }
+.dot.busy { background: var(--amber-hi); animation: pulse 1.2s ease-in-out infinite; }
+.dot.warn { background: var(--amber); }
+.dot.bad { background: var(--alarm-hi); }
+.panel .dot.ok { background: var(--money); }
+.panel .dot.busy, .panel .dot.warn { background: var(--amber); }
+.panel .dot.bad { background: var(--alarm); }
+.menu-screen.account { width: min(470px, 94vw); max-height: 94vh; }
+.account .lead { margin: -4px 0 18px; color: var(--muted); font-weight: 500; line-height: 1.45; }
+.account .notice.top { margin: 0 0 16px; }
+.account .google { width: 100%; gap: 10px; padding: 11px 16px; }
+.account .google .g { display: inline-flex; }
+.account .or { display: flex; align-items: center; gap: 12px; margin: 14px 0; color: var(--muted); font-size: 14px; font-weight: 500; }
+.account .or::before, .account .or::after { content: ''; flex: 1; height: 1px; background: var(--line2); }
+.acct-tabs { display: flex; }
+.acct-tabs button { flex: 1; padding: 7px 10px; font-size: 15px; }
+.account .form { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field .lbl { font-size: 14px; font-weight: 600; color: var(--ink2); }
+.field-input { width: 100%; box-sizing: border-box; border: 1px solid var(--line2); border-radius: 8px; padding: 10px 12px; background: #fff; color: var(--ink); font-size: 16px; font-weight: 500; outline: none; }
+.field-input:focus { border-color: var(--enamel); box-shadow: 0 0 0 3px rgba(36, 84, 140, 0.18); }
+.field-input:disabled { background: var(--paper); color: var(--muted); }
+.account .hint { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+.account .form + .notice { margin: 14px 0 0; }
+.account .foot { margin-top: 20px; flex-wrap: wrap; }
+.account .who .nm { font-family: var(--font-title); font-weight: 600; font-size: 24px; line-height: 1.15; overflow-wrap: anywhere; }
+.account .who .via { margin-top: 2px; color: var(--muted); font-weight: 500; font-size: 14px; }
+.account .syncline { display: flex; align-items: center; gap: 10px; margin: 16px 0 0; padding: 11px 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; font-weight: 500; font-size: 15px; line-height: 1.4; }
+.account .syncline + .notice { margin: 12px 0 0; }
+.waitline { display: flex; align-items: center; gap: 12px; font-weight: 500; line-height: 1.4; }
+.waitline .spinner { flex: none; width: 18px; height: 18px; margin: 0; border-width: 2px; border-color: rgba(27, 31, 35, 0.15); border-top-color: var(--enamel); }
+
 /* ---------- HUD: dark plates that read over any part of the city */
 .hud { position: absolute; inset: 0; pointer-events: none; }
 .hud * { pointer-events: none; }
@@ -538,6 +576,6 @@ body > .loading { z-index: 50; }
 .dw-foot { font-size: 11px; opacity: 0.4; text-align: center; margin-top: 4px; font-style: italic; }
 
 @media (prefers-reduced-motion: reduce) {
-  .wanted.flash, .banner.alert, .police-alert, .heist-banner.alert { animation: none; }
+  .wanted.flash, .banner.alert, .police-alert, .heist-banner.alert, .dot.busy { animation: none; }
   .toast, .phone { animation-duration: 0.01s; }
 }
