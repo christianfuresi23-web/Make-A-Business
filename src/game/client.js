@@ -25,7 +25,7 @@ import { BigMap } from '../ui/bigmap.js';
 import { icon } from '../ui/icons.js';
 import { h } from '../ui/dom.js';
 import { t, tPool, onLanguageChange } from '../i18n.js';
-import { formatMoney, angleLerp, clamp } from '../util.js';
+import { formatMoney, angleLerp, angleDiff, clamp, damp } from '../util.js';
 import { saveProfile } from '../storage.js';
 
 const SEND_INTERVAL = 1 / 15;
@@ -1059,16 +1059,26 @@ export class GameClient {
   updateCars(dt, k) {
     for (const c of this.carMeshes.values()) {
       const mine = this.vehicle.active && this.vehicle.id === c.id;
+      const prevRy = c.ry;
       if (!mine) { c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k; c.ry = angleLerp(c.ry, c.tr, k); }
       c.mesh.visible = c.placed;
       c.mesh.position.set(c.x, 0.02, c.z);
       c.mesh.rotation.y = c.ry;
+      // front wheel angle: my own steering, or for other cars the angle that explains how fast they turn
+      let steer;
+      if (mine) steer = this.vehicle.steerVis * 0.45;
+      else {
+        const yawRate = dt > 0 ? angleDiff(prevRy, c.ry) / dt : 0;
+        const v = c.v || 0;
+        const want = Math.abs(v) > 1 ? Math.atan(2.76 * yawRate / v) : 0;
+        c.steer = damp(c.steer || 0, Math.max(-0.45, Math.min(0.45, want)), 8, dt);
+        steer = c.steer;
+      }
       const spin = (c.v || 0) * dt / 0.39;
-      const wheels = c.mesh.userData.wheels || [];
-      wheels.forEach((w, i) => {
+      for (const w of c.mesh.userData.wheels || []) {
         w.rotation.x += spin;
-        if (i % 2 === 1) w.rotation.y = mine ? this.vehicle.steerVis * 0.45 : 0; // front wheels steer
-      });
+        w.rotation.y = w.userData.front ? steer : 0;
+      }
       // nitro flames from the exhausts
       if (mine || c.mesh.userData.flame) {
         let fl = c.mesh.userData.flame;

@@ -268,6 +268,10 @@ export function makeCar(color = null, opts = {}) {
     for (const x of [-0.84, 0.84]) for (const z of [-1.38, 1.38]) {
       const w = wheelGroup();
       w.position.set(x, 0.38, z);
+      // spin around the axle first, then steer around the vertical: with the default XYZ order the
+      // steering angle was applied before the spin and the front wheels wobbled like a coin
+      w.rotation.order = 'YXZ';
+      w.userData.front = z > 0;
       g.add(w);
       wheels.push(w);
     }

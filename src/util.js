@@ -44,6 +44,14 @@ export function angleLerp(a, b, t) {
   return a + d * t;
 }
 
+/** Signed shortest difference b - a between two angles, in (-PI, PI]. */
+export function angleDiff(a, b) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d <= -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
 export function uid(prefix = '') {
   return prefix + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
 }
