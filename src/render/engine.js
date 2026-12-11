@@ -1,22 +1,34 @@
 // Renderer, camera, sky, sun and the day/night lighting presets.
 import * as THREE from 'three';
-import { setMaxAnisotropy } from './materials.js';
+import { setMaxAnisotropy, setMaterialQuality } from './materials.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const SKY_VERT = `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }`;
 const SKY_FRAG = `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vDir;
 void main(){ float h = vDir.y; vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.0, 0.55, h)) : mix(mid, bottom, smoothstep(0.0, 0.25, -h)); gl_FragColor = vec4(c, 1.0); }`;
 
+// the sky as seen by reflections and ambient light (no depth trick, ground colour below the horizon, a sun)
+const ENV_VERT = `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
+const ENV_FRAG = `uniform vec3 top; uniform vec3 mid; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vDir;
+void main(){ vec3 d = normalize(vDir); float h = d.y;
+  vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.0, 0.6, h)) : mix(mid * 0.8, ground, smoothstep(0.0, 0.1, -h));
+  float s = max(dot(d, normalize(sunDir)), 0.0);
+  c += sunCol * (pow(s, 900.0) * 30.0 + pow(s, 24.0) * 0.5);
+  gl_FragColor = vec4(c, 1.0); }`;
+
 const PRESETS = {
-  morning: { top: '#5fa8e8', mid: '#ffd9b0', bottom: '#9cc5a1', sun: '#ffe2b8', sunI: 2.0, hemiSky: '#cfe8ff', hemiGround: '#6a8f5a', hemiI: 1.45, fog: '#f2dcc4' },
-  noon: { top: '#3d8fe0', mid: '#bfe3ff', bottom: '#9cc5a1', sun: '#fff8e8', sunI: 2.5, hemiSky: '#e4f3ff', hemiGround: '#7a9a63', hemiI: 1.55, fog: '#cfe7fb' },
-  sunset: { top: '#4b4f9c', mid: '#ff9e6b', bottom: '#7d6b8f', sun: '#ffb070', sunI: 1.9, hemiSky: '#ffd2b0', hemiGround: '#5d4f6b', hemiI: 1.25, fog: '#f0a987' },
-  dusk: { top: '#1d2357', mid: '#7f5a9e', bottom: '#2b2540', sun: '#a9a3ff', sunI: 0.8, hemiSky: '#8f8fd6', hemiGround: '#2d2a44', hemiI: 0.95, fog: '#4a3f6e' },
-  night: { top: '#070b1e', mid: '#18204a', bottom: '#05070f', sun: '#9fb6ff', sunI: 0.55, hemiSky: '#5b6aa8', hemiGround: '#141522', hemiI: 0.6, fog: '#0d1230' },
-  lobby: { top: '#15110f', mid: '#1c1714', bottom: '#120e0c', sun: '#ffe2c0', sunI: 1.05, hemiSky: '#ffe3c8', hemiGround: '#3a2f2b', hemiI: 0.58, fog: '#17120f' },
+  morning: { top: '#5b93cf', mid: '#f3d2b0', bottom: '#8a9a86', sun: '#ffdcb0', sunI: 2.6, hemiSky: '#cfe2f5', hemiGround: '#5e6450', hemiI: 0.55, fog: '#e6d3bf', env: 0.75, ground: '#5d5a52' },
+  noon: { top: '#3b7fd0', mid: '#b9d7ef', bottom: '#8a9a86', sun: '#fff6e6', sunI: 3.1, hemiSky: '#dcebf8', hemiGround: '#6b6f5c', hemiI: 0.55, fog: '#c9dcec', env: 0.85, ground: '#66645d' },
+  sunset: { top: '#44508f', mid: '#f29a6c', bottom: '#6e6276', sun: '#ffa865', sunI: 2.3, hemiSky: '#f3c7aa', hemiGround: '#4d4450', hemiI: 0.45, fog: '#d99c80', env: 0.6, ground: '#4a4440' },
+  dusk: { top: '#1c2350', mid: '#6d5688', bottom: '#2a2638', sun: '#a5a0f0', sunI: 0.9, hemiSky: '#7f80c0', hemiGround: '#28263a', hemiI: 0.4, fog: '#40395f', env: 0.35, ground: '#25232c' },
+  night: { top: '#060a1a', mid: '#151c40', bottom: '#05070f', sun: '#9fb4ff', sunI: 0.5, hemiSky: '#4d5a92', hemiGround: '#11121c', hemiI: 0.35, fog: '#0c1129', env: 0.22, ground: '#101014' },
+  lobby: { top: '#15110f', mid: '#1c1714', bottom: '#120e0c', sun: '#ffe2c0', sunI: 1.05, hemiSky: '#ffe3c8', hemiGround: '#3a2f2b', hemiI: 0.58, fog: '#17120f', env: 0.55, room: true },
+  // inside the police station: cold strip lights; the yard has open sky above it
+  station: { top: '#6f9ccc', mid: '#c9d8e4', bottom: '#8a8f94', sun: '#fff4e2', sunI: 2.4, hemiSky: '#e8eef5', hemiGround: '#55575c', hemiI: 0.5, fog: '#b9c4cc', env: 0.45, room: true },
 };
 
 const tmpA = new THREE.Color(), tmpB = new THREE.Color();
@@ -27,9 +39,12 @@ export class Engine {
     this.canvas = canvas;
     this.settings = settings;
     this.quality = settings.quality || 'medium';
+    setMaterialQuality(this.quality);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.quality !== 'low', powerPreference: 'high-performance', stencil: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
     setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(settings.fov || 70, 1, 0.1, 1400);
@@ -39,8 +54,9 @@ export class Engine {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#fff8e8', 2.4);
     this.sun.castShadow = true;
-    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.04;
+    this.sun.shadow.radius = 2.5; // soft edges (PCF with a wider kernel)
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     this.sunDir = new THREE.Vector3(0.45, 0.8, 0.35).normalize();
@@ -55,6 +71,20 @@ export class Engine {
     this.scene.add(this.sky);
     this.scene.fog = new THREE.Fog('#cfe7fb', 120, 420);
     this.focus = new THREE.Vector3();
+    // image based lighting: a studio room indoors, the current sky outdoors (refreshed when the sky changes)
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.roomEnv = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.envMat = new THREE.ShaderMaterial({
+      uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, ground: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, sunCol: { value: new THREE.Color() } },
+      vertexShader: ENV_VERT, fragmentShader: ENV_FRAG, side: THREE.BackSide, depthWrite: false,
+    });
+    this.envScene = new THREE.Scene();
+    this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), this.envMat));
+    this.skyEnvRT = null;
+    this.envKey = '';
+    this.envAt = 0;
+    this.envRoom = false;
+    this.envIntensity = 0.8;
     this.applyQuality();
     this.resize();
     this.setPreset('noon');
@@ -82,6 +112,7 @@ export class Engine {
 
   setQuality(q) {
     this.quality = q;
+    setMaterialQuality(q); // new materials only: what is already built keeps its look until the next game
     this.applyQuality();
     if (this.composer) { this.composer.dispose(); this.composer = null; }
     this.resize();
@@ -111,12 +142,44 @@ export class Engine {
     this.hemi.groundColor.copy(mixHex(A.hemiGround, B.hemiGround, t));
     this.hemi.intensity = A.hemiI + (B.hemiI - A.hemiI) * t;
     this.scene.fog.color.copy(mixHex(A.fog, B.fog, t));
+    this.envIntensity = (A.env ?? 0.8) + ((B.env ?? 0.8) - (A.env ?? 0.8)) * t;
+    this.envRoom = !!(A.room && B.room);
+    if (!this.envRoom) {
+      const u = this.envMat.uniforms;
+      u.top.value.copy(this.skyMat.uniforms.top.value);
+      u.mid.value.copy(this.skyMat.uniforms.mid.value);
+      u.ground.value.copy(mixHex(A.ground || A.bottom, B.ground || B.bottom, t));
+      u.sunCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.35);
+    }
   }
   setPreset(name) {
     this.setPresetMix(name, name, 0);
     this.preset = name;
     // indoors the key light comes from above (the ceiling lamps)
     if (name === 'lobby') this.sunDir.set(0.32, 1, 0.5).normalize();
+    if (name === 'station') this.sunDir.set(0.25, 1, 0.42).normalize();
+    this.envAt = 0;
+  }
+
+  /** Points the scene at the right environment map; the sky one is rebuilt at most twice a second when it changed. */
+  updateEnvironment() {
+    const sc = this.scene;
+    sc.environmentIntensity = this.envIntensity;
+    if (this.envRoom) { sc.environment = this.roomEnv; return; }
+    const u = this.envMat.uniforms;
+    u.sunDir.value.copy(this.sunDir);
+    // coarse key: the sky drifts slowly, rebuilding the map for every tiny change would cost more than it shows
+    const q = (c) => [c.r, c.g, c.b].map((v) => Math.round(v * 24)).join('.');
+    const key = [u.top.value, u.mid.value, u.ground.value, u.sunCol.value].map(q).join('|') + this.sunDir.toArray().map((v) => Math.round(v * 8)).join();
+    const now = performance.now();
+    if (key !== this.envKey && (now - this.envAt > 4000 || !this.skyEnvRT)) {
+      this.envKey = key;
+      this.envAt = now;
+      const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
+      if (this.skyEnvRT) this.skyEnvRT.dispose();
+      this.skyEnvRT = rt;
+    }
+    if (this.skyEnvRT) sc.environment = this.skyEnvRT.texture;
   }
 
   /** Bloom + filmic tone mapping (used in the lobby, medium and high quality only). */
@@ -164,13 +227,13 @@ export class Engine {
 
   render() {
     this.sky.position.copy(this.camera.position);
+    this.updateEnvironment();
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
     if (this.postOn && this.quality !== 'low') {
       if (!this.composer) this.makeComposer();
-      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.0;
       this.composer.render();
     } else {
-      this.renderer.toneMapping = THREE.NoToneMapping;
       this.renderer.render(this.scene, this.camera);
     }
   }

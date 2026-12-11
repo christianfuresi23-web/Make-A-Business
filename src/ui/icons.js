@@ -249,6 +249,7 @@ const RAW = {
     <rect x="7.4" y="3.4" width="8.4" height="5.4" fill="${W}" stroke-width="1.3"/><rect x="6.6" y="12.6" width="10.8" height="7.8" rx=".6" fill="${W}" stroke-width="1.3"/>`,
   door: `<path d="M4.4 21V4.4A1.6 1.6 0 0 1 6 2.8h8.2V21z" fill="${BR}"/><circle cx="11.6" cy="12.4" r="1" fill="${Y}" stroke="none"/>
     <path d="M17 8.4l3.8 3.6-3.8 3.6M20.8 12h-6.4" stroke-width="1.9"/><path d="M2.4 21h12" stroke-width="1.8"/>`,
+  chair: `<path d="M7 3.4h7.6v8.2H7z" fill="${B}"/><path d="M5.6 11.6h11v3H5.6z" fill="${B}"/><path d="M7 14.6V21M15.2 14.6V21" stroke-width="1.9"/>`,
   back: `<path d="M19.6 12H5.4M10.6 6.4 5 12l5.6 5.6" stroke-width="2.4"/>`,
   close: `<path d="M6 6l12 12M18 6 6 18" stroke-width="2.6"/>`,
   trash: `<path d="M5.4 7.2h13.2l-1.2 13.4a1.6 1.6 0 0 1-1.6 1.4H8.2a1.6 1.6 0 0 1-1.6-1.4z" fill="${R}"/>

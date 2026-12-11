@@ -579,7 +579,6 @@ export const S = {
   // ---- v0.3: jail
   'jail.banner': ['In carcere fino alla fine del giorno {d}', 'In jail until the end of day {d}', 'En la cárcel hasta el final del día {d}'],
   'jail.bannerForever': ['Arrestato: per te la partita è finita', 'Arrested: the game is over for you', 'Arrestado: la partida ha terminado para ti'],
-  'jail.until': ['Puoi solo aspettare (e chattare con T) fino alla fine del giorno {d}', 'You can only wait (and chat with T) until the end of day {d}', 'Solo puedes esperar (y chatear con T) hasta el final del día {d}'],
   'jail.forever': ['Il tuo business è chiuso per sempre', 'Your business is closed for good', 'Tu negocio ha cerrado para siempre'],
   'jail.sign': ['CARCERE', 'JAIL', 'CÁRCEL'],
   'jail.fast': ['siete tutti dentro: il tempo scorre veloce', 'everyone is inside: time runs fast', 'estáis todos dentro: el tiempo pasa rápido'],
@@ -724,6 +723,23 @@ export const S = {
   'toast.floorBuilt': ['Secondo piano costruito! Ci sali dalla scala esterna', 'Second floor built! Take the outside stairs', '¡Segunda planta construida! Sube por la escalera exterior'],
   // ---- v0.3: menu
   'menu.tagline': ['Apri un business, fai soldi, non farti arrestare.', 'Open a business, make money, don\'t get arrested.', 'Abre un negocio, gana dinero, que no te arresten.'],
+  // ---- v0.8: the police station
+  'jsign.station': ['CENTRALE DI POLIZIA', 'POLICE HEADQUARTERS', 'COMISARÍA CENTRAL'],
+  'jsign.cells': ['BLOCCO A', 'CELL BLOCK A', 'BLOQUE A'],
+  'jsign.showers': ['DOCCE', 'SHOWERS', 'DUCHAS'],
+  'jsign.gym': ['PALESTRA', 'GYM', 'GIMNASIO'],
+  'jsign.canteen': ['MENSA', 'CANTEEN', 'COMEDOR'],
+  'jsign.yard': ['CORTILE', 'YARD', 'PATIO'],
+  'jsign.exitWay': ['ACCETTAZIONE', 'RECEPTION', 'RECEPCIÓN'],
+  'jsign.exit': ['USCITA', 'EXIT', 'SALIDA'],
+  'jsign.staff': ['SOLO PERSONALE', 'STAFF ONLY', 'SOLO PERSONAL'],
+  'jsign.hours': ['Pasti 7:00 · 12:30 · 19:00', 'Meals 7:00 · 12:30 · 19:00', 'Comidas 7:00 · 12:30 · 19:00'],
+  'jsign.noSmoking': ['VIETATO FUMARE', 'NO SMOKING', 'PROHIBIDO FUMAR'],
+  'jail.until': ['Puoi girare per la centrale, ma l\'uscita resta chiusa fino alla fine del giorno {d}', 'You can walk around the station, but the exit stays locked until the end of day {d}', 'Puedes moverte por la comisaría, pero la salida sigue cerrada hasta el final del día {d}'],
+  'jail.gate': ['Cancello chiuso. Esci alla fine del giorno {d}', 'The gate is locked. You get out at the end of day {d}', 'La reja está cerrada. Sales al final del día {d}'],
+  'jail.gateForever': ['Cancello chiuso. Per te non si apre più', 'The gate is locked. It won\'t open for you again', 'La reja está cerrada. Para ti ya no se abre'],
+  'prompt.sit': ['Siediti', 'Sit down', 'Sentarse'],
+  'prompt.stand': ['Alzati', 'Stand up', 'Levantarse'],
 };
 
 // Random line pools: key -> [it[], en[], es[]]

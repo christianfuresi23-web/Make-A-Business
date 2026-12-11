@@ -1,7 +1,7 @@
 // The city: roads, sidewalks, buildings, parks, props, business plots, outskirts and cosmetic traffic.
 import * as THREE from 'three';
 import { CITY, PITCH, HALF, LOT, roadLines, plotToWorld, BIZ } from '../sim/citygen.js';
-import { toon, glow, VERTEX_TOON, gradientMap, textTexture, basic } from './materials.js';
+import { toon, glow, VERTEX_TOON, textTexture, basic } from './materials.js';
 import { makeCar, makeFountain, makeBench, makeCrate, makeBeacon } from './props.js';
 import { buildBusiness, buildVacant, mix } from './buildings.js';
 import { Batcher, Instancer } from './batch.js';
@@ -15,9 +15,9 @@ const INNER = {
   police: '#b9b4ab', park: '#8bc34a', plaza: '#e3d5b8',
 };
 
-const windowMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradientMap(), emissive: '#ffe1a0', emissiveIntensity: 0 });
-const markMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradientMap(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const bulbMat = new THREE.MeshToonMaterial({ color: '#fff3b0', gradientMap: gradientMap(), emissive: '#ffd98a', emissiveIntensity: 0.2 });
+const windowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.6, emissive: '#ffe1a0', emissiveIntensity: 0 });
+const markMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const bulbMat = new THREE.MeshStandardMaterial({ color: '#fff3b0', roughness: 0.4, emissive: '#ffd98a', emissiveIntensity: 0.2 });
 
 export class CityView {
   constructor(city, { onHonk } = {}) {

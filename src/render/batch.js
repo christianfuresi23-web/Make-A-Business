@@ -122,7 +122,7 @@ export function compactGroup(src, { keep = [], cast = true } = {}) {
   const rel = new THREE.Matrix4();
   const b = new Batcher();
   const others = [];
-  const isPlain = (m) => m.isMeshToonMaterial && !m.transparent && !m.map && m.side !== THREE.DoubleSide
+  const isPlain = (m) => m.userData?.plain && !m.transparent && !m.map && m.side !== THREE.DoubleSide
     && !(m.emissive && m.emissiveIntensity > 0 && (m.emissive.r + m.emissive.g + m.emissive.b) > 0);
   const skip = new Set();
   src.traverse((o) => { if (keepSet.has(o)) o.traverse((c) => skip.add(c)); });

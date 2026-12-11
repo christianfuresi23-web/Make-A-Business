@@ -7,12 +7,12 @@ import { jobTarget, carAction, footAction, holdOk, BreakdownView, branchRegister
 import { carStats } from '../sim/carstats.js';
 import { EngineSound } from './enginesound.js';
 import { LOBBY, lobbyColliders, lobbyCameraBoxes, insideVan, BAT_RACK } from '../sim/lobbylayout.js';
-import { JAIL, jailColliders } from '../sim/jaillayout.js';
+import { jailColliders, jailCameraBoxes, jailSeats, nearGate, insideJail, cellCenter } from '../sim/jaillayout.js';
 import { JailView } from '../render/jailview.js';
 import { VehicleController } from './vehicle.js';
 import { ChatUI } from '../ui/chat.js';
 import { CityView } from '../render/cityview.js';
-import { Character, npcAppearance, ANIM } from '../render/character.js';
+import { Character, npcAppearance, ANIM, jailOutfit } from '../render/character.js';
 import { makeVan, makeCar } from '../render/props.js';
 import { Controller, rayBoxes } from './controller.js';
 import { Hud } from '../ui/hud.js';
@@ -143,8 +143,10 @@ export class GameClient {
     this.jailView = new JailView();
     this.engine.scene.add(this.jailView.root);
     this.jailCols = jailColliders();
-    this.jailCamBoxes = [...this.jailCols, { x0: -40, z0: -40, x1: 40, z1: 40, y0: JAIL.wallH - 0.25, h: JAIL.wallH + 3 }];
-    this.jailEnv = { colliders: () => this.jailCols, ground: () => 0 };
+    this.jailCamBoxes = jailCameraBoxes();
+    this.jailSeats = jailSeats();
+    this.seat = null; // the bench / bunk we sit on in the station
+    this.jailEnv = { colliders: () => [...this.jailCols, ...this.jailView.peopleBoxes()], ground: () => 0 };
     this.me = new Character(app.profile.appearance, { outline: true });
     this.me.root.visible = false;
     this.engine.scene.add(this.me.root);
@@ -287,9 +289,10 @@ export class GameClient {
       if (p.id === this.myId) continue;
       ids.add(p.id);
       let e = this.players.get(p.id);
-      const key = JSON.stringify(p.app);
+      const app = p.jailed ? jailOutfit(p.app) : p.app;
+      const key = JSON.stringify(app);
       if (!e) {
-        const ch = new Character(p.app, { outline: true });
+        const ch = new Character(app, { outline: true });
         ch.root.visible = false;
         this.engine.scene.add(ch.root);
         const tag = h('div.nametag');
@@ -299,7 +302,7 @@ export class GameClient {
         this.players.set(p.id, e);
       } else if (key !== e.appKey) {
         e.appKey = key;
-        e.ch.setAppearance(p.app);
+        e.ch.setAppearance(app);
         e.outline = true;
       }
       e.name = p.name; e.wanted = p.wanted; e.inVan = p.inVan; e.bot = p.bot; e.eliminated = p.eliminated;
@@ -532,7 +535,13 @@ export class GameClient {
       if (this.cityView) this.cityView.root.visible = v === 'city';
       this.jailView.root.visible = v === 'jail';
       if (v === 'lobby') { this.engine.setPreset('lobby'); this.engine.setFog(30, 120); }
-      if (v === 'jail') { this.engine.setPreset('lobby'); this.engine.setFog(20, 60); }
+      if (v === 'jail') { this.engine.setPreset('station'); this.engine.setFog(40, 160); }
+      if (v !== 'jail') this.seat = null;
+      // the orange jumpsuit while inside
+      if ((v === 'jail') !== (prev === 'jail')) {
+        const app = this.app.profile.appearance;
+        this.me.setAppearance(v === 'jail' ? jailOutfit(app) : app);
+      }
       this.engine.setPost(v === 'lobby' || v === 'jail');
       if (prev && v !== 'forest' && prev !== 'forest' && !this.ride && !this.pickup) this.fadeIn(0.6);
     }
@@ -786,6 +795,7 @@ export class GameClient {
   onLanguage() {
     if (this.destroyed) return;
     this.lobby.refreshLabels();
+    this.jailView.refreshLabels();
     this.lobby.boardKey = null;
     this.updateBoard();
     this.syncCity();
@@ -910,6 +920,27 @@ export class GameClient {
     }
   }
 
+  /** Sitting in the station: the body snaps onto the seat until you stand up (E) or walk away. */
+  sitDown(seat) {
+    this.seat = { ...seat, from: { x: this.ctrl.pos.x, z: this.ctrl.pos.z } };
+    this.ctrl.pos.set(seat.x, seat.y - this.me.sitHip, seat.z);
+    this.ctrl.ry = seat.ry;
+    this.ctrl.vy = 0;
+  }
+
+  standUp() {
+    if (!this.seat) return;
+    const s = this.seat;
+    this.seat = null;
+    // back to where we stood before sitting down (always free floor)
+    this.ctrl.pos.set(s.from.x, 0, s.from.z);
+  }
+
+  seatTaken(seat) {
+    for (const e of this.players.values()) if (e.present && e.scene === 'jail' && Math.hypot(e.x - seat.x, e.z - seat.z) < 0.35) return true;
+    return false;
+  }
+
   updatePlayer(dt) {
     const ctrl = this.ctrl, me = this.mine, st = this.state;
     const inCity = this.myScene === 'city';
@@ -929,7 +960,12 @@ export class GameClient {
     const stunned = (me?.stun || 0) > 0;
     const grabbedBy = me?.grabbedBy && this.players.get(me.grabbedBy);
     if (stunned || grabbedBy) ctrl.frozen = true;
+    if (this.seat && (!inJail || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].some((k) => this.input.isDown(k)))) this.standUp();
+    if (this.seat) ctrl.frozen = true;
     const { moving } = ctrl.update(dt, inCity ? this.cityEnv : inJail ? this.jailEnv : this.lobbyEnv);
+    if (this.seat) { ctrl.pos.set(this.seat.x, this.seat.y - this.me.sitHip, this.seat.z); ctrl.ry = this.seat.ry; ctrl.vy = 0; ctrl.anim = ANIM.sit; }
+    // nobody walks out through a wall: back to the cell if we ever end up outside the station
+    if (inJail && !insideJail(ctrl.pos.x, ctrl.pos.z)) { const [cx, cz] = cellCenter(me?.cell || 0); ctrl.teleport(cx, 0, cz, 0); }
     if (ctrl.jumped) { ctrl.jumped = false; this.audio.play('jump'); }
     ctrl.landed = false;
     if (!moving && ctrl.grounded && (me?.channel || this.dialog.open)) ctrl.anim = ANIM.interact;
@@ -1264,7 +1300,21 @@ export class GameClient {
       if (me.bat && !me.grabbing) infos.push({ icon: 'bat', text: t('prompt.swing') });
     }
     if (this.view === 'jail' && this.myScene === 'jail' && me) {
-      infos.push({ icon: 'lock', text: me.eliminated ? t('jail.forever') : t('jail.until', { d: me.jailUntil || st?.day || 1 }) });
+      const d = me.jailUntil || st?.day || 1;
+      if (nearGate(pos.x, pos.z)) infos.push({ icon: 'lock', text: me.eliminated ? t('jail.gateForever') : t('jail.gate', { d }) });
+      else infos.push({ icon: 'lock', text: me.eliminated ? t('jail.forever') : t('jail.until', { d }) });
+      // benches, bunks, chairs: sit down / stand up
+      if (free && !stunned && !eAct && this.jailT <= 0) {
+        if (this.seat) eAct = { text: t('prompt.stand'), icon: 'chair', run: () => this.standUp() };
+        else {
+          let best = null, bd = 1.3;
+          for (const s2 of this.jailSeats) {
+            const dd = Math.hypot(pos.x - s2.x, pos.z - s2.z);
+            if (dd < bd && !this.seatTaken(s2)) { bd = dd; best = s2; }
+          }
+          if (best) eAct = { text: t('prompt.sit'), icon: 'chair', run: () => this.sitDown(best) };
+        }
+      }
     }
 
     // the car: get in (E) when standing by it, get out (E) while driving

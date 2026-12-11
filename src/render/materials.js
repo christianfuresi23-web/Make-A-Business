@@ -1,4 +1,6 @@
-// Shared cartoon (toon) materials. Cached by colour so hundreds of meshes share a handful of materials.
+// Shared surface materials (physically based, lit by the sun, the sky and the environment map).
+// Cached by colour so hundreds of meshes share a handful of materials. toon() keeps its old name: every
+// prop and building asks it for "a plain painted surface of this colour".
 import * as THREE from 'three';
 import { iconImage } from '../ui/icons.js';
 
@@ -19,14 +21,37 @@ export function gradientMap() {
 }
 
 const cache = new Map();
+export const SURFACE = { roughness: 0.82, metalness: 0 };
+const PBR_KEYS = ['roughness', 'metalness', 'envMapIntensity', 'clearcoat'];
+// high quality: every surface is physically based (sky reflections, specular light); lower settings use
+// Lambert for matte surfaces, which looks close and costs a lot less
+let pbrAll = true;
+export function setMaterialQuality(q) {
+  const want = q === 'high';
+  if (want === pbrAll) return;
+  pbrAll = want;
+  cache.clear();
+  VERTEX_TOON = makeVertexMat();
+}
+/**
+ * A painted surface of this colour. Asking for roughness / metalness always gives a physically based
+ * material (glass, metal, varnish).
+ */
 export function toon(color, opts = null) {
   const key = `${color}|${opts ? JSON.stringify(opts) : ''}`;
   let m = cache.get(key);
   if (!m) {
-    m = new THREE.MeshToonMaterial({ color, gradientMap: gradientMap(), ...(opts || {}) });
+    const pbr = pbrAll || (opts && PBR_KEYS.some((k) => k in opts));
+    m = pbr ? new THREE.MeshStandardMaterial({ color, ...SURFACE, ...(opts || {}) }) : new THREE.MeshLambertMaterial({ color, ...(opts || {}) });
+    // a plain surface can be merged with others into one vertex-coloured mesh (see compactGroup)
+    m.userData.plain = !opts;
     cache.set(key, m);
   }
   return m;
+}
+/** A physically based surface: surface(color, roughness, metalness). */
+export function surface(color, roughness = SURFACE.roughness, metalness = 0, extra = null) {
+  return toon(color, { roughness, metalness, ...(extra || {}) });
 }
 
 const basicCache = new Map();
@@ -41,7 +66,12 @@ export function basic(color, opts = null) {
 }
 
 export const OUTLINE = new THREE.MeshBasicMaterial({ color: 0x1b1530, side: THREE.BackSide });
-export const VERTEX_TOON = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradientMap() });
+/** Vertex-coloured version of the plain surface (batched buildings, merged props and characters). */
+function makeVertexMat() {
+  return pbrAll ? new THREE.MeshStandardMaterial({ vertexColors: true, ...SURFACE }) : new THREE.MeshLambertMaterial({ vertexColors: true });
+}
+// eslint-disable-next-line import/no-mutable-exports
+export let VERTEX_TOON = makeVertexMat();
 
 export function glow(color, intensity = 1.6) {
   return toon(color, { emissive: color, emissiveIntensity: intensity });
@@ -72,6 +102,46 @@ export function textTexture(lines, { w = 512, h = 128, bg = '#ffd23f', fg = '#1b
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * A plain sign plate (room names, exit signs, labels): flat colour, clean type, no outline or drop shadow.
+ * lines: string or [main, small]; arrow: 'left' | 'right' adds an arrow on that side.
+ */
+export function plateTexture(lines, { w = 512, h = 128, bg = '#1f3b5a', fg = '#ffffff', weight = 700, size = null, radius = 10, arrow = null, rule = false } = {}) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  if (bg) { g.fillStyle = bg; roundRect(g, 0, 0, w, h, radius); g.fill(); }
+  if (rule) { g.strokeStyle = fg; g.globalAlpha = 0.5; g.lineWidth = Math.max(2, h * 0.025); roundRect(g, h * 0.07, h * 0.07, w - h * 0.14, h - h * 0.14, Math.max(2, radius - 4)); g.stroke(); g.globalAlpha = 1; }
+  const arr = Array.isArray(lines) ? lines : [lines];
+  g.fillStyle = fg;
+  g.textBaseline = 'middle';
+  g.textAlign = 'center';
+  let x0 = h * 0.35, x1 = w - h * 0.35;
+  if (arrow) {
+    const ax = arrow === 'left' ? h * 0.5 : w - h * 0.5, s = h * 0.22, dir = arrow === 'left' ? -1 : 1;
+    g.beginPath(); g.moveTo(ax + dir * s, h / 2); g.lineTo(ax - dir * s * 0.2, h / 2 - s); g.lineTo(ax - dir * s * 0.2, h / 2 + s); g.closePath(); g.fill();
+    g.fillRect(ax - dir * s * 1.2 - (dir < 0 ? 0 : 0), h / 2 - s * 0.28, dir * s, s * 0.56);
+    if (arrow === 'left') x0 = h; else x1 = w - h;
+  }
+  const cx = (x0 + x1) / 2, maxW = x1 - x0;
+  const main = size || Math.floor(h * (arr.length > 1 ? 0.42 : 0.56));
+  arr.forEach((line, i) => {
+    let fs = i === 0 ? main : Math.floor(main * 0.5);
+    const wt = i === 0 ? weight : 500;
+    const font = (px) => `${wt} ${i === 0 ? 'semi-condensed' : 'normal'} ${px}px "Archivo Variable", "Segoe UI", sans-serif`;
+    g.font = font(fs);
+    while (g.measureText(line).width > maxW && fs > 8) { fs -= 2; g.font = font(fs); }
+    const y = arr.length === 1 ? h / 2 + fs * 0.04 : i === 0 ? h * 0.4 : h * 0.76;
+    g.globalAlpha = i === 0 ? 1 : 0.85;
+    g.fillText(line, cx, y);
+  });
+  g.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
   return tex;
 }
 

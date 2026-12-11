@@ -2,7 +2,6 @@
 // lockers with a mirror, the gold-token vending machine, a workshop corner and the van, parked with its door open.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { LOBBY, vanToWorld, BAT_RACK } from '../sim/lobbylayout.js';
 import { roundRect } from './materials.js';
@@ -373,12 +372,8 @@ export class LobbyView {
   initEnvironment(renderer, scene) {
     if (this.envReady) return;
     this.envReady = true;
-    const pm = new THREE.PMREMGenerator(renderer);
-    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    pm.dispose();
-    this.envMap = env;
-    scene.environment = env;
-    scene.environmentIntensity = 0.55;
+    // the engine picks the environment map for each preset (a studio room in here)
+    this.envMap = scene.environment;
   }
 
   // ------------------------------------------------------------------ LED wall with the room code

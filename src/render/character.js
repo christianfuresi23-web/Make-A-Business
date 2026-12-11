@@ -33,7 +33,7 @@ export class Character {
    * @param {object} opts { outline, kind: 'player'|'npc'|'police'|'driver'|'boss', scale }
    */
   constructor(app = DEFAULT_APPEARANCE, opts = {}) {
-    this.opts = { outline: false, kind: 'player', scale: 1, ...opts };
+    this.opts = { kind: 'player', scale: 1, ...opts, outline: false };
     this.root = new THREE.Group();
     this.root.name = 'character';
     this.t = Math.random() * 10;
@@ -414,6 +414,9 @@ export class Character {
     if (this.stars) this.stars.visible = !!v;
   }
 
+  /** Height of the seat under the hips when sitting (feet on the floor), from the character's origin. */
+  get sitHip() { return 0.12; }
+
   /** anim: ANIM.* ; dt seconds */
   update(dt, anim = 0) {
     this.t += dt;
@@ -496,6 +499,15 @@ export function npcAppearance(seed, kind = 'ped') {
     hat: r.chance(0.7) ? 'none' : r.pick(['cap', 'beanie', 'headphones']), glasses: r.chance(0.75) ? 'none' : r.pick(['round', 'sun', 'nerd']),
     top: r.pick(['tshirt', 'tshirt', 'hoodie', 'tank', 'jacket']), topColor: r.pick(COSMETICS.topColor), bottom: r.pick(free(COSMETICS.bottom)),
     bottomColor: r.pick(COSMETICS.bottomColor), shoes: r.pick(COSMETICS.shoes), acc: r.chance(0.75) ? 'none' : r.pick(['backpack', 'scarf', 'mustache', 'beard']),
+  };
+}
+
+/** What you wear in the station: an orange jumpsuit and prison sneakers (hair, face and beard stay yours). */
+export function jailOutfit(app) {
+  const a = { ...DEFAULT_APPEARANCE, ...app };
+  return {
+    ...a, top: 'tshirt', topColor: '#d9661f', bottom: 'pants', bottomColor: '#d9661f', shoes: '#e9ecef', hat: 'none',
+    glasses: a.glasses === 'round' || a.glasses === 'nerd' ? a.glasses : 'none', acc: a.acc === 'beard' || a.acc === 'mustache' ? a.acc : 'none',
   };
 }
 
