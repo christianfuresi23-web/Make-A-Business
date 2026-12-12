@@ -1,5 +1,17 @@
 # Novità
 
+## v0.8.1
+
+- Grafica più realistica: cielo vero con nuvole e sole che si sposta durante la giornata, foschia all'orizzonte, ombre morbide negli angoli (qualità alta) e bagliore delle luci
+- Strade d'asfalto con grana, rattoppi e strisce consumate; muri, mattoni, tegole e marciapiedi con rilievo e sporco
+- Colline, alberi con chiome tondeggianti e pini al posto dei coni; negozi ed edifici in vendita con finestre incorniciate, grondaie e impianti sul tetto
+- Di notte i lampioni illuminano la strada intorno a te
+- Furgone nuovo, con forme arrotondate, vetri, fari e ruote vere
+- Corretto: dalla seconda partita il furgone che ti porta in città non si vedeva
+- Corretto: alle 20 il furgone torna a prenderti e ti riporta alla lobby prima del giorno dopo
+- Corretto: i capelli afro sembravano un solo strato
+- Corretto: in qualità bassa le strade apparivano verdi
+
 ## v0.8.0
 
 - Account: nel menu, in alto a destra, clicchi **Accedi** ed entri con Google oppure con nome utente e password. Profilo e partite vengono salvati anche online e li ritrovi su un altro computer. Un account nuovo riceve il profilo e le partite che avevi da ospite; senza internet si continua a giocare e le modifiche vengono caricate appena torna la connessione

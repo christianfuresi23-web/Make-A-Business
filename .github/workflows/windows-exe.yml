@@ -1,7 +1,9 @@
 # Builds the Windows .exe on GitHub's own Windows machines.
 # - Every push to main: the .exe is attached to the run (Actions -> the run -> Artifacts).
-# - "Run workflow", started by hand on GitHub: also publishes the .exe in the Release of the
-#   version written in package.json, with the notes from CHANGELOG.md.
+#   When the version written in package.json has no Release yet, the .exe is also published
+#   as that Release, with the notes from CHANGELOG.md: bumping the version publishes it.
+# - "Run workflow", started by hand on GitHub: publishes (or refreshes) the Release of the
+#   version written in package.json.
 name: Windows .exe
 
 on:
@@ -29,6 +31,21 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Check whether this version needs a Release
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! gh release view "$tag" > /dev/null 2>&1; then
+            echo "Publishing $tag"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$tag is already released: only the run's artifact is built"
+          fi
+
       - name: Install
         run: npm ci
 
@@ -55,7 +72,7 @@ jobs:
           retention-days: 30
 
       - name: Publish the Release
-        if: github.event_name == 'workflow_dispatch'
+        if: steps.release.outputs.publish == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

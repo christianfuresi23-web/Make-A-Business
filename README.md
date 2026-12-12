@@ -168,7 +168,8 @@ npm run dist:win   # crea release/MakeABusiness-<versione>-portable.exe
 ```
 
 Su GitHub l'.exe viene costruito da solo a ogni modifica (scheda **Actions → Windows .exe**, file scaricabile in *Artifacts*).
-Avviando a mano **Run workflow** viene anche pubblicato nella Release della versione scritta in `package.json`, con le note di `CHANGELOG.md`.
+Quando su `main` arriva una versione nuova (cambia il numero in `package.json`), l'.exe viene pubblicato da solo come Release di quella versione, con le note di `CHANGELOG.md`.
+Avviando a mano **Run workflow** si ripubblica la Release della versione attuale.
 
 Server PeerJS locale (per provare il multigiocatore senza internet):
 

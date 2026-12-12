@@ -1,6 +1,6 @@
 // Game data and balance. Every number that shapes the economy lives here so it can be tuned in one place.
 
-export const GAME_VERSION = '0.8.0';
+export const GAME_VERSION = '0.8.1';
 export const NET_VERSION = 9;
 export const MAX_PLAYERS = 10;
 export const MAX_SLOTS = 3;
