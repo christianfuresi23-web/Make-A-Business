@@ -15,7 +15,7 @@ export const GUARD_COST_PER_DAY = 300;
 export const ALARM_COST = 500;
 export const TOKENS_PER_BUSINESSMAN = 10;
 export const VAN_COUNTDOWN = 5; // starts when every player in the lobby is inside the van
-export const RIDE_SECONDS = 6;
+export const RIDE_SECONDS = 7; // the van leaves the lobby (about 3 s), then drives up to your shop
 export const PICKUP_SECONDS = 8; // at 20:00 the van picks everyone up in front of their shop
 
 // Daily quota: every business must earn at least this much each day (sales + side jobs - what was stolen).

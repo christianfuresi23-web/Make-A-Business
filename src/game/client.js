@@ -256,6 +256,9 @@ export class GameClient {
     this.rideVan.visible = false;
     this.cityView.root.add(this.rideVan);
     if (this.state) this.syncCity();
+    this.rideVan.visible = true;
+    this.engine.prewarm(this.cityView.root);
+    this.rideVan.visible = false;
   }
 
   onState(st) {
@@ -621,7 +624,11 @@ export class GameClient {
       if (r.t >= 2.85) this.rideToCity();
       return;
     }
-    r.t2 = (performance.now() - r.c0) / 1000;
+    // The first city frame can take a while (the GPU meets the city for the first time): the van's clock starts on
+    // the frame after it, so the drive isn't over before it is on screen, and the camera snaps behind the van.
+    r.cityFrames = (r.cityFrames || 0) + 1;
+    if (r.cityFrames === 2) { r.c0 = performance.now(); this.fade(0, 0.6); }
+    r.t2 = r.cityFrames < 2 ? 0 : (performance.now() - r.c0) / 1000;
     const k = ease(Math.min(1, r.t2 / 3.4));
     const x = r.ax + (r.bx - r.ax) * k, z = r.az + (r.bz - r.az) * k;
     const van = this.rideVan;
@@ -630,7 +637,7 @@ export class GameClient {
     for (const w of van.userData.wheels || []) w.rotation.x += dt * 12 * (1 - k);
     const dx = Math.sin(r.ry), dz = Math.cos(r.ry);
     tmpV.set(x - dx * 9.5 + dz * 3.5, 5.2, z - dz * 9.5 - dx * 3.5);
-    if (r.t2 <= dt * 1.5) cam.position.copy(tmpV);
+    if (r.cityFrames <= 2) cam.position.copy(tmpV);
     else cam.position.lerp(tmpV, Math.min(1, dt * 3));
     cam.lookAt(x + dx * 3, 1.4, z + dz * 3);
     this.engine.follow(x, 0, z);
@@ -646,10 +653,9 @@ export class GameClient {
     // the van comes down the road in front of the shop (near lane, plot-local z = 15)
     const [ax, az] = plotToWorld(plot, -55, 15);
     const [bx, bz] = plotToWorld(plot, -4, 15);
-    Object.assign(r, { ax, az, bx, bz, ry: Math.atan2(bx - ax, bz - az) });
+    Object.assign(r, { ax, az, bx, bz, ry: Math.atan2(bx - ax, bz - az), cityFrames: 0 });
     this.rideVan.visible = true;
     this.refreshView();
-    this.fade(0, 0.6);
     this.hud.bigText(['van', t('ride.title')], b ? [BUSINESS_TYPES[b.type].icon, t(`biz.${b.type}`)] : '', 0);
   }
 
@@ -725,10 +731,10 @@ export class GameClient {
     this.me.update(dt, k > 0 && k < 1 ? ANIM.walk : ANIM.idle);
     if (k >= 1 && !pk.hidden) { pk.hidden = true; me.visible = false; this.audio.play('door'); }
     if (T > 7.2 && !pk.fading) { pk.fading = true; this.fade(1, 0.5); }
-    // camera on the pavement, looking at the shop door and the road
-    const [cx, cz] = P(-8.5, 11.6), [lx, lz] = P(1.2, 8.6);
-    cam.position.set(cx, 3.3, cz);
-    cam.lookAt(lx, 2.0, lz);
+    // camera on the pavement a few metres up the street: the shop door, the pavement and the van all in frame
+    const [cx, cz] = P(-11, 10.8), [lx, lz] = P(0.6, 11.2);
+    cam.position.set(cx, 2.4, cz);
+    cam.lookAt(lx, 1.5, lz);
     this.engine.follow(lx, 0, lz);
   }
 
@@ -1256,7 +1262,8 @@ export class GameClient {
 
   updateWorld(dt) {
     if (this.view === 'city' && this.cityView) {
-      const dark = this.engine.setClock(this.clock);
+      // the ride in is always in the morning (the clock still reads 20:00 from the evening before)
+      const dark = this.engine.setClock(this.ride ? DAY_START_MIN : this.clock);
       const q = this.engine.quality;
       this.engine.setFog(q === 'low' ? 60 : 90, q === 'low' ? 260 : q === 'high' ? 520 : 380);
       const cine = this.ride || this.pickup;

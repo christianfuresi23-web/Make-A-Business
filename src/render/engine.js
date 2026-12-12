@@ -206,7 +206,8 @@ export class Engine {
     else if (h < 16) this.setPresetMix('noon', 'noon', 0);
     else if (h < 18.5) this.setPresetMix('noon', 'sunset', (h - 16) / 2.5);
     else if (h < 19.5) { this.setPresetMix('sunset', 'dusk', h - 18.5); dark = (h - 18.5) * 0.7; }
-    else { this.setPresetMix('dusk', 'night', Math.min(1, (h - 19.5) * 2)); dark = 0.7 + Math.min(1, (h - 19.5) * 2) * 0.3; }
+    // 20:00, closing time, is the blue hour: the street lamps are on but you can still see the street
+    else { this.setPresetMix('dusk', 'night', Math.min(0.5, (h - 19.5))); dark = 0.7 + Math.min(1, (h - 19.5) * 2) * 0.3; }
     // the sun travels east -> west
     const k = Math.min(1, Math.max(0, (h - 7) / 14));
     const ang = Math.PI * (0.08 + 0.84 * k);
@@ -215,6 +216,25 @@ export class Engine {
   }
 
   setFog(near, far) { this.scene.fog.near = near; this.scene.fog.far = far; }
+
+  /**
+   * Lets the GPU compile the shaders of a part of the scene that is still hidden, in the background and with the
+   * lights it will have when it is the only thing on screen, so showing it later doesn't freeze the game.
+   */
+  prewarm(root) {
+    if (!this.renderer.compileAsync) return;
+    const saved = [];
+    for (const o of this.scene.children) {
+      if (o === root || o.isLight || o === this.sky || o === this.sun.target) continue;
+      saved.push([o, o.visible]);
+      o.visible = false;
+    }
+    const was = root.visible;
+    root.visible = true;
+    try { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); } catch { /* compiled on first use instead */ }
+    root.visible = was;
+    for (const [o, v] of saved) o.visible = v;
+  }
 
   /** Keep the shadow camera around the player so shadows stay sharp everywhere. */
   follow(x, y, z) {

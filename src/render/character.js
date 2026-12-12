@@ -752,7 +752,7 @@ function buildHair(md, a, covered) {
   if (covered) {
     // under a hat only what shows below it
     if (style === 'long') buildLongHair(md, c, dark);
-    else if (style === 'afro') headShell(md, { bottom: (th) => hairline(th) - 0.01, top: () => 1.735, inflate: () => 0.022, c });
+    else if (style === 'afro') buildAfro(md, c, dark, HAT_BOTTOM[covered] || HAT_BOTTOM.cap);
     else if (style !== 'mohawk') headShell(md, { bottom: hairline, top: () => 1.712, inflate: () => 0.007, c: dark, rows: 3 });
     return;
   }
@@ -783,25 +783,7 @@ function buildHair(md, a, covered) {
       ellipsoid(md, 0.028, 0.026, 0.028, i % 3 ? c : dark, HEAD, { m4: xform(x, y, z), n: 8, m: 5 });
     }
   }
-  if (style === 'afro') {
-    md.begin();
-    const C = new THREE.Vector3(0, 1.715, -0.02), R = new THREE.Vector3(0.148, 0.128, 0.152);
-    const phi0 = (th) => 0.06 + 0.5 * Math.cos(th) - 0.62 * (1 - Math.cos(th)) * 0.5 * (1 - Math.cos(th)) * 0.5;
-    const n = 24, rows = 9, grid = [];
-    for (let k = 0; k <= rows; k++) {
-      const row = [];
-      for (let j = 0; j < n; j++) {
-        const th = (j / n) * Math.PI * 2, f0 = phi0(th), ph = lerp(f0, Math.PI / 2 - 0.02, k / rows);
-        row.push(md.vert(C.x + R.x * Math.cos(ph) * Math.sin(th), C.y + R.y * Math.sin(ph), C.z + R.z * Math.cos(ph) * Math.cos(th), k < 2 ? dark : c, HEAD));
-      }
-      grid.push(row);
-    }
-    const I = md.idx[0];
-    for (let k = 0; k < rows; k++) for (let j = 0; j < n; j++) { const j1 = (j + 1) % n; I.push(grid[k][j], grid[k][j1], grid[k + 1][j1], grid[k][j], grid[k + 1][j1], grid[k + 1][j]); }
-    const pole = md.vert(C.x, C.y + R.y, C.z, c, HEAD);
-    for (let j = 0; j < n; j++) I.push(grid[rows][j], grid[rows][(j + 1) % n], pole);
-    md.end(C);
-  }
+  if (style === 'afro') buildAfro(md, c, dark);
   if (style === 'mohawk') {
     headShell(md, { bottom: hairline, inflate: () => 0.0025, c: mix(skinTone(a.skin), dark, 0.45), rows: 6 }); // shaved sides
     for (let i = 0; i < 7; i++) {
@@ -810,6 +792,87 @@ function buildHair(md, a, covered) {
       ellipsoid(md, 0.014, 0.05, 0.03, c, HEAD, { m4: xform(0, y + 0.012, z, el - Math.PI / 2, 0, 0), n: 8, m: 6 });
     }
   }
+}
+
+/** Where each hat's crown meets the head (what a big hairdo puffs out from underneath). */
+const HAT_BOTTOM = {
+  cap: (th) => 1.707 + 0.012 * Math.cos(th),
+  police: (th) => 1.707 + 0.012 * Math.cos(th),
+  beanie: (th) => 1.668 + 0.022 * Math.cos(th),
+  cowboy: () => 1.716,
+  tophat: () => 1.716,
+  chef: () => 1.7,
+};
+
+/** Smooth bumps for tight curls: a few waves round the head and up it, the same for the same seed. */
+function curlField(seed) {
+  const r = new Rng(seed);
+  const waves = [];
+  for (let i = 0; i < 6; i++) waves.push([r.int(5, 12), r.float(3, 7), r.float(0, 6.283), r.float(0, 6.283), r.float(0.5, 1)]);
+  const tot = waves.reduce((a, w) => a + w[4], 0);
+  return (th, t) => {
+    let v = 0;
+    for (const [a, b, p, q, wt] of waves) v += wt * Math.sin(a * th + p + Math.sin(b * t + q) * 1.3) * Math.cos(b * t * 3.1 + q + th * 2);
+    return v / tot; // about -1..1
+  };
+}
+
+/**
+ * Afro: one full, round mass of tight curls. It grows out of the hairline all the way round and closes back onto
+ * the scalp underneath, so it has volume from every side. Under a hat (hatBottom given) it is the part that puffs
+ * out below the hat.
+ */
+function buildAfro(md, c, dark, hatBottom = null) {
+  const n = md.seg(46, 12), rows = md.seg(hatBottom ? 9 : 16, 5);
+  const curl = curlField(hashOf('afro' + c.getHexString()));
+  const bumpK = 0.011 * Math.min(1, md.lod * 1.4);
+  const deep = dark.clone().multiplyScalar(0.62), lit = mix(c, col('#ffffff'), 0.06);
+  const yTop = HEADR[HEADR.length - 2][0];
+  md.begin();
+  const grid = [];
+  for (let k = 0; k <= rows; k++) {
+    const t = k / rows, row = [];
+    for (let j = 0; j < n; j++) {
+      const th = (j / n) * Math.PI * 2, co = Math.cos(th), si = Math.sin(th);
+      const back = (1 - co) / 2;
+      const yb = hairline(th) - 0.012 * back;
+      let ye = hatBottom ? hatBottom(th) : yTop;
+      // under a hat: no hair where the hat already comes down past the hairline (the forehead)
+      const room = hatBottom ? Math.min(1, Math.max(0, (ye - yb) / 0.035)) : 1;
+      if (ye < yb) ye = yb;
+      const A = (hatBottom ? 0.062 + 0.014 * back : 0.074 + 0.016 * back) * room;
+      let puff, lift = 0;
+      if (hatBottom) puff = 0.8 * Math.pow(Math.sin(Math.PI * t), 0.7) * A + 0.016 * t * room;
+      else { puff = A * Math.sin(Math.min(1, t / 0.28) * Math.PI / 2); lift = puff * t * t * 1.05; }
+      const b = curl(th, t);
+      const edge = Math.min(1, t / 0.12);
+      puff += bumpK * b * edge * room;
+      const y0 = lerp(yb, ye, t);
+      const [, rx, zf, zb, cz] = headRing(y0);
+      // the mass hangs a little below the hairline at the sides and back, framing the face
+      const droop = A * Math.pow(1 - t, 3) * Math.sin(Math.min(1, t / 0.3) * Math.PI / 2) * 0.55 * (0.35 + 0.65 * back);
+      const x = (rx + puff) * si, z = cz + (co >= 0 ? zf + puff : zb + puff) * co;
+      const shade = Math.min(1, Math.max(0, 0.62 + 0.38 * b));
+      const cc = t < 0.08 && !hatBottom ? deep : mix(mix(deep, c, shade), lit, Math.max(0, b) * 0.35 * t);
+      row.push(md.vert(x, y0 + lift - droop, z, cc, HEAD));
+    }
+    grid.push(row);
+  }
+  const I = md.idx[0];
+  for (let k = 0; k < rows; k++) {
+    for (let j = 0; j < n; j++) {
+      const j1 = (j + 1) % n, A = grid[k], B = grid[k + 1];
+      I.push(A[j], A[j1], B[j1], A[j], B[j1], B[j]);
+    }
+  }
+  if (!hatBottom) {
+    const top = grid[rows];
+    let px = 0, py = 0, pz = 0;
+    for (const v of top) { px += md.pos[v * 3]; py += md.pos[v * 3 + 1]; pz += md.pos[v * 3 + 2]; }
+    const pole = md.vert(px / n, py / n + 0.012, pz / n, c, HEAD);
+    for (let j = 0; j < n; j++) I.push(top[j], top[(j + 1) % n], pole);
+  }
+  md.end(new THREE.Vector3(0, 1.7, -0.01));
 }
 
 function buildLongHair(md, c, dark) {
@@ -1178,8 +1241,12 @@ export class Character {
       const md = new MeshData(lod);
       const torso = buildBody(md, a, kind, B);
       buildFace(md, a, kind);
-      buildHair(md, a, covered && a.hat !== 'crown');
-      buildHat(md, kind === 'police' ? 'police' : a.hat, a, kind);
+      const hat = kind === 'police' ? 'police' : a.hat;
+      buildHair(md, a, covered && a.hat !== 'crown' ? hat : null);
+      const v0 = md.pos.length;
+      buildHat(md, hat, a, kind);
+      // a crown sits on top of an afro, not inside it
+      if (hat === 'crown' && a.hair === 'afro') for (let i = v0 + 1; i < md.pos.length; i += 3) md.pos[i] += 0.06;
       buildGlasses(md, a.glasses);
       buildAccessory(md, a, kind, B, torso);
       return md;
