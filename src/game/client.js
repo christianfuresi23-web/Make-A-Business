@@ -601,7 +601,8 @@ export class GameClient {
     this.dialog.close();
     this.lobbyUI.closeSide();
     this.stopHold();
-    this.ride = { stage: 'lobby', t: 0, t2: 0, depart: 0, fading: false, t0: performance.now() };
+    this.ride = { stage: 'lobby', t: 0, t2: 0, acc: 0, acc2: 0, depart: 0, fading: false, t0: performance.now() };
+    this.lobby.resetVan(); // whatever happened before, the van leaves from its bay
     this.me.root.visible = false;
     this.letterbox.classList.remove('hidden');
     this.audio.play('go');
@@ -612,13 +613,17 @@ export class GameClient {
 
   updateRide(dt) {
     const r = this.ride, cam = this.engine.camera;
-    // cinematics follow the real clock (the host's phases do), even when the frame rate is low
-    r.t = (performance.now() - r.t0) / 1000;
+    // The cinematic keeps its own clock: a slow frame (shaders compiling at the start of a new game, the city
+    // loading) must not skip the van leaving, yet it never falls more than a second behind the host's ride.
+    r.acc += dt;
+    r.t = Math.max(r.acc, (performance.now() - r.t0) / 1000 - 1);
     if (r.stage === 'lobby') {
       r.depart = Math.min(1, r.t / 2.8);
       const v = this.lobby.van.position;
-      cam.position.set(2.6, 3.4, 4.2);
-      cam.lookAt(v.x, 1.4, v.z + 1.5);
+      // from behind, a little to the side: the van pulls away through the doorway into the street outside
+      const k = Math.min(1, r.t / 2.8);
+      cam.position.set(6 + 1.5 * k, 3.6 - 0.6 * k, -8 + 6 * k);
+      cam.lookAt(v.x, 1.4, Math.min(v.z + 3, 30));
       this.engine.follow(0, 0, 0);
       if (r.t > 2.3 && !r.fading) { r.fading = true; this.fade(1, 0.45); }
       if (r.t >= 2.85) this.rideToCity();
@@ -627,8 +632,8 @@ export class GameClient {
     // The first city frame can take a while (the GPU meets the city for the first time): the van's clock starts on
     // the frame after it, so the drive isn't over before it is on screen, and the camera snaps behind the van.
     r.cityFrames = (r.cityFrames || 0) + 1;
-    if (r.cityFrames === 2) { r.c0 = performance.now(); this.fade(0, 0.6); }
-    r.t2 = r.cityFrames < 2 ? 0 : (performance.now() - r.c0) / 1000;
+    if (r.cityFrames === 2) { r.c0 = performance.now(); r.acc2 = 0; this.fade(0, 0.6); } else if (r.cityFrames > 2) r.acc2 += dt;
+    r.t2 = r.cityFrames < 2 ? 0 : Math.max(r.acc2, (performance.now() - r.c0) / 1000 - 1);
     const k = ease(Math.min(1, r.t2 / 3.4));
     const x = r.ax + (r.bx - r.ax) * k, z = r.az + (r.bz - r.az) * k;
     const van = this.rideVan;
@@ -639,7 +644,8 @@ export class GameClient {
     tmpV.set(x - dx * 9.5 + dz * 3.5, 5.2, z - dz * 9.5 - dx * 3.5);
     if (r.cityFrames <= 2) cam.position.copy(tmpV);
     else cam.position.lerp(tmpV, Math.min(1, dt * 3));
-    cam.lookAt(x + dx * 3, 1.4, z + dz * 3);
+    // aimed over the van's roof: the van sits in the lower part of the picture, clear of the title
+    cam.lookAt(x + dx * 7, 3.3, z + dz * 7);
     this.engine.follow(x, 0, z);
   }
 

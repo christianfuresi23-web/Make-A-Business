@@ -617,7 +617,6 @@ export class CityView {
     const sig = biz ? JSON.stringify([biz.type, biz.level, [...(biz.decor || [])].sort(), biz.cashier, biz.guard, biz.alarm, biz.ownerName, biz.floors, biz.courier, biz.courierOut, biz.branchOf, biz.luxury, getLanguage()]) : `empty|${getLanguage()}`;
     const cur = this.plotGroups.get(index);
     if (cur && cur.sig === sig) { cur.biz = biz; return cur; }
-    if (cur) this.disposeGroup(cur.group);
     let group;
     if (biz) {
       group = buildBusiness({
@@ -631,19 +630,26 @@ export class CityView {
     this.root.add(group);
     const entry = { group, sig, biz };
     this.plotGroups.set(index, entry);
+    // the new building is in place before the old one goes: a failed clean-up can never leave the lot empty
+    if (cur) {
+      try { this.disposeGroup(cur.group); } catch (e) { cur.group.removeFromParent(); console.warn('plot clean-up', e); }
+    }
     return entry;
   }
 
   disposeGroup(g) {
     g.removeFromParent();
+    // staff are whole characters (several materials per mesh): they free their own things and leave the group
+    for (const s of g.userData.staff || []) s.dispose();
     g.traverse((o) => {
       if (!o.isMesh) return;
       if (o.geometry?.userData.owned) o.geometry.dispose();
-      const mat = o.material;
-      if (mat?.userData.owned) { mat.map?.dispose(); mat.dispose(); }
-      else if (mat?.map?.isCanvasTexture) { mat.map.dispose(); mat.dispose(); }
+      for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (!mat) continue;
+        if (mat.userData?.owned) { mat.map?.dispose(); mat.dispose(); }
+        else if (mat.map?.isCanvasTexture) { mat.map.dispose(); mat.dispose(); }
+      }
     });
-    for (const s of g.userData.staff || []) s.dispose();
   }
 
   /** Updates every plot from the public state. */

@@ -1,5 +1,14 @@
 # Novità
 
+## v0.8.2
+
+- Personaggi più realistici: ogni vestito ha il suo tessuto. Jeans con la trama diagonale e schiariti su cosce e ginocchia, magliette di cotone con pieghe morbide, felpe in pile, giacche in nylon, completi in lana gessata, berretti e calzini a coste, scarpe in pelle con grinze e suole di gomma
+- Pelle con sfumature naturali, capelli a ciocche, ricci con volume, occhi lucidi
+- Auto più realistiche: fessure di portiere, cofano e bagagliaio, sporco della strada in basso, battistrada e scritte sulle gomme
+- Fuori dalla saracinesca della lobby ora c'è una strada illuminata con palazzi e cielo: il furgone che ti porta in città si vede uscire dal garage
+- Corretto: al livello massimo, dopo aver assunto cassiere e guardia, il palazzo della tua attività spariva e si vedevano solo i clienti che entravano
+- Corretto: il furgone nella lobby a volte non si vedeva se il gioco andava a scatti; in città non finisce più sotto la scritta «Si va in città»
+
 ## v0.8.1
 
 - Grafica più realistica: cielo vero con nuvole e sole che si sposta durante la giornata, foschia all'orizzonte, ombre morbide negli angoli (qualità alta) e bagliore delle luci

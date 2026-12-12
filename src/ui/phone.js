@@ -205,7 +205,7 @@ export class Phone {
     this.disposePreview();
     const stage = new PreviewStage(canvas, { distance: 30, height: 15, target: new THREE.Vector3(0, 2, -1.5) });
     const group = buildBusiness(state);
-    stage.setObject(group);
+    stage.setObject(group, { dispose: (g) => { for (const ch of g.userData.staff || []) ch.dispose(); } });
     stage.start((dt) => { for (const s of group.userData.staff) s.update(dt, 0); });
     this.preview = { stage };
     if (next == null) body.append(h('div.card.hl', icon('trophy'), ' ', t('building.max')));

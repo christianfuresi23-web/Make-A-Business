@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { LOBBY, vanToWorld, BAT_RACK } from '../sim/lobbylayout.js';
-import { roundRect } from './materials.js';
+import { roundRect, FACADE, SURF } from './materials.js';
 import { makeVan } from './props.js';
 import { Batcher } from './batch.js';
 import { Character, DRIVER_APPEARANCE, ANIM } from './character.js';
@@ -286,6 +286,7 @@ export class LobbyView {
     this.metal = new Batcher();   // steel, chrome
     this.soft = new Batcher();    // fabric, leather, plants
     this.buildShell();
+    this.buildYard();
     this.buildLights();
     this.buildBoard();
     this.buildNeon();
@@ -388,6 +389,78 @@ export class LobbyView {
     for (const side of [-1, 1]) {
       for (let y = 0; y < 5.6; y += 0.6) p.box(11 + side * 5.65, y + 0.3, D - 0.2, 0.3, 0.6, 0.3, (y / 0.6) % 2 < 1 ? PAINT : '#22272c');
     }
+  }
+
+  /**
+   * Outside the roller door: the yard, a street and the town across it in the morning light, under an open sky.
+   * The van drives out into it, so it never disappears into a black hole. Always built (it sits behind the
+   * closed shutter), so its shaders are ready long before the van leaves.
+   */
+  buildYard() {
+    const b = new Batcher();
+    const rnd = rand(7);
+    const Z = D; // outer face of the front wall
+    // asphalt everywhere, a concrete apron in front of the door, the road, the far pavement with its kerb
+    b.tag(SURF.asphalt).aabb(-60, -0.06, Z, 80, -0.02, Z + 70, '#4b4c4f');
+    b.tag(SURF.concrete).aabb(3.5, -0.03, Z, 18.5, -0.005, Z + 9, '#8e8a83');
+    b.tag(SURF.paint);
+    for (let x = -56; x < 78; x += 6) b.aabb(x, -0.02, Z + 21.9, x + 3, -0.012, Z + 22.1, '#dcd8cc');
+    b.aabb(-60, -0.02, Z + 15.6, 80, -0.012, Z + 15.75, '#dcd8cc');
+    b.aabb(-60, -0.02, Z + 28.25, 80, -0.012, Z + 28.4, '#dcd8cc');
+    b.tag(SURF.stone).aabb(-60, -0.02, Z + 29, 80, 0.16, Z + 29.3, '#9a958c');
+    b.tag(SURF.paving).aabb(-60, -0.02, Z + 29.3, 80, 0.14, Z + 34, '#a39e95');
+    // buildings across the street: plaster and brick, rows of windows, a shop front on the ground floor
+    const walls = [['#cfc3ad', SURF.plaster], ['#a4543f', SURF.brick], ['#dcd3c1', SURF.plaster], ['#b7a58a', SURF.plaster], ['#8f4b3a', SURF.brick], ['#c9c4bb', SURF.concrete]];
+    for (let x = -52; x < 74;) {
+      const w = 9 + rnd() * 8, h = 9 + Math.floor(rnd() * 5) * 3.2, d = 12;
+      const [col, surf] = walls[Math.floor(rnd() * walls.length)];
+      const z0 = Z + 34;
+      b.tag(surf).aabb(x, 0, z0, x + w - 0.3, h, z0 + d, col);
+      b.tag(SURF.stone).aabb(x - 0.1, h, z0 - 0.15, x + w - 0.2, h + 0.4, z0 + d, '#8c867c');
+      b.tag(0);
+      const cols = Math.max(2, Math.floor((w - 1.2) / 2.4));
+      const step = (w - 0.3) / cols;
+      for (let fl = 1; 3.4 + fl * 3.2 < h; fl++) {
+        for (let c = 0; c < cols; c++) {
+          const cx = x + step * (c + 0.5), cy = 1.6 + fl * 3.2;
+          b.aabb(cx - 0.62, cy - 0.85, z0 - 0.04, cx + 0.62, cy + 0.85, z0 + 0.05, '#e6e0d4');
+          b.aabb(cx - 0.52, cy - 0.75, z0 - 0.07, cx + 0.52, cy + 0.75, z0 + 0.05, rnd() < 0.3 ? '#4a5866' : '#2c3640');
+        }
+      }
+      // shop front and awning
+      b.aabb(x + 0.6, 0.15, z0 - 0.06, x + w - 0.9, 2.9, z0 + 0.05, '#27313a');
+      b.aabb(x + 0.4, 3.0, z0 - 1.1, x + w - 0.7, 3.12, z0, ['#7d2d2d', '#2f5d50', '#3b4a6b', '#6b5a3b'][Math.floor(rnd() * 4)]);
+      x += w;
+    }
+    // street lamps along the far pavement and a few trees
+    for (let x = -50; x < 76; x += 14) {
+      b.aabb(x - 0.08, 0.1, Z + 30.2, x + 0.08, 6.2, Z + 30.36, '#2e3236');
+      b.aabb(x - 0.08, 6.1, Z + 29.2, x + 0.08, 6.25, Z + 30.36, '#2e3236');
+      b.aabb(x - 0.22, 5.95, Z + 29.05, x + 0.22, 6.12, Z + 29.6, '#e8e2cf');
+    }
+    this.root.add(b.build(FACADE, { cast: false }));
+    // the sky: a morning gradient with soft clouds and the town fading into the haze on the horizon
+    const [c, g] = canvas(1024, 512);
+    const grad = g.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, '#6f9fd2'); grad.addColorStop(0.55, '#a9c6e0'); grad.addColorStop(0.82, '#e9dcc6'); grad.addColorStop(1, '#f1d6b0');
+    g.fillStyle = grad; g.fillRect(0, 0, 1024, 512);
+    const cr = rand(11);
+    for (let i = 0; i < 26; i++) {
+      const x = cr() * 1024, y = 60 + cr() * 220, r = 30 + cr() * 70;
+      const cg = g.createRadialGradient(x, y, 0, x, y, r);
+      cg.addColorStop(0, 'rgba(255,255,255,0.55)'); cg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = cg; g.beginPath(); g.ellipse(x, y, r * 1.8, r * 0.5, 0, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = 'rgba(150,165,180,0.55)';
+    for (let x = 0; x < 1024;) { const w = 14 + cr() * 40, h = 18 + cr() * 60; g.fillRect(x, 512 - 70 - h, w, h + 70); x += w + cr() * 6; }
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(700, 260), new THREE.MeshBasicMaterial({ map: tex(c), fog: false, toneMapped: false }));
+    sky.position.set(10, 92, Z + 160);
+    sky.rotation.y = Math.PI;
+    this.root.add(sky);
+    // daylight on the yard, only while the shutter is up (the light stays in the scene; off means 0)
+    this.yardLight = new THREE.PointLight('#fff1dc', 0, 60, 1);
+    this.yardLight.position.set(11, 14, Z + 20);
+    this.root.add(this.yardLight);
   }
 
   buildLights() {
@@ -774,6 +847,7 @@ export class LobbyView {
     this.doorOpen += (want - this.doorOpen) * Math.min(1, dt * 5);
     const door = this.van.userData.door;
     if (door) door.position.z = this.van.userData.doorZ - this.doorOpen * 1.55;
+    this.yardLight.intensity = 16 * (this.shutter.position.y / 5.4);
     if (depart > 0) {
       this.shutter.position.y = Math.min(1, depart * 3) * 5.4;
       const k = Math.max(0, depart - 0.25) / 0.75;

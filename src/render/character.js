@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { COSMETICS, DEFAULT_APPEARANCE } from '../config.js';
 import { Rng, damp, clamp, lerp } from '../util.js';
+import { CLOTH, patchCloth } from './surfaces.js';
 
 export const ANIM = { idle: 0, walk: 1, run: 2, sit: 3, interact: 4, escorted: 5, air: 6, cheer: 7, stunned: 8, grabbed: 9, swing: 10, carry: 11 };
 
@@ -27,8 +28,14 @@ const LOD_FAR = 16;   // metres from the camera where people switch to their lig
 
 // ---------------------------------------------------------------------------------------------- mesh data
 const tmpC = new THREE.Color();
-const col = (hex, f = 1) => { const c = new THREE.Color(hex); if (f !== 1) c.multiplyScalar(f); return c; };
+/** A colour that also says what it is made of (CLOTH: the surface shader draws the weave, grain or strands). */
+class KColor extends THREE.Color {
+  clone() { const c = new KColor(this.r, this.g, this.b); c.k = this.k; return c; }
+}
+const col = (hex, f = 1) => { const c = new KColor(hex); if (f !== 1) c.multiplyScalar(f); return c; };
 const mix = (a, b, t) => a.clone().lerp(b, t);
+/** Marks what a colour is made of; parts without a mark take the kind the builder set (md.k). */
+const tag = (c, k) => { c.k = CLOTH[k]; return c; };
 
 class MeshData {
   /** lod scales how many segments every part gets (1: close up; about 0.4 for people far away). */
@@ -37,12 +44,15 @@ class MeshData {
     this.pos = []; this.col = []; this.si = []; this.sw = [];
     this.idx = [[], []]; // material groups: 0 cloth/skin/hair, 1 metal (gold, chrome)
     this.soft = []; // [first vertex, end vertex, below y]: underside normals turned towards horizontal
+    this.kind = []; // surface kind per vertex (CLOTH)
+    this.k = 0;     // the kind for colours that carry none
   }
   seg(n, min = 4) { return Math.max(min, Math.round(n * this.lod)); }
   vert(x, y, z, c, w) {
     const i = this.pos.length / 3;
     this.pos.push(x, y, z);
     this.col.push(c.r, c.g, c.b);
+    this.kind.push(c.k ?? this.k);
     if (typeof w === 'number') { this.si.push(w, 0, 0, 0); this.sw.push(1, 0, 0, 0); } else {
       let t = 0;
       for (const [, wt] of w) t += wt;
@@ -81,6 +91,7 @@ class MeshData {
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
+    g.setAttribute('cloth', new THREE.Float32BufferAttribute(this.kind, 1));
     const all = this.idx[0].concat(this.idx[1]);
     g.setIndex(all);
     g.addGroup(0, this.idx[0].length, 0);
@@ -333,11 +344,26 @@ function bodyBuild(app, kind) {
  * (hue about 20 degrees). Done in sRGB, where those numbers mean what they look like.
  */
 function skinTone(hex) {
-  const c = new THREE.Color(hex), hsl = {};
+  const c = tag(new KColor(hex), 'skin'), hsl = {};
   c.getHSL(hsl, THREE.SRGBColorSpace);
   const h = hsl.h + (0.056 - hsl.h) * 0.7;
   c.setHSL(h, hsl.s * (hsl.l > 0.8 ? 0.78 : 0.7), hsl.l * (hsl.l > 0.8 ? 0.91 : 0.96), THREE.SRGBColorSpace);
   return c;
+}
+
+/** What each top and bottom is made of. */
+function topKind(a, kind) {
+  if (kind === 'police') return 'twill';
+  return { tshirt: 'jersey', tank: 'jersey', hoodie: 'fleece', jacket: 'nylon', suit: 'wool', tux: 'wool' }[a.top] || 'jersey';
+}
+function bottomKind(a, kind) {
+  if (a.top === 'suit' || a.top === 'tux') return 'wool';
+  if (kind === 'police' || a.bottom === 'skirt') return 'twill';
+  // blue or near-black trousers read as jeans
+  const c = new THREE.Color(a.bottomColor), hsl = {};
+  c.getHSL(hsl, THREE.SRGBColorSpace);
+  const blue = hsl.h > 0.53 && hsl.h < 0.72 && hsl.s > 0.18 && hsl.l < 0.6;
+  return blue || hsl.l < 0.16 ? 'denim' : 'twill';
 }
 
 const SLEEVES = { tshirt: 'short', tank: 'none', hoodie: 'long', jacket: 'long', suit: 'long', tux: 'long' };
@@ -434,10 +460,11 @@ function torsoRows(B, longTop = false) {
 
 function buildBody(md, a, kind, B) {
   const skin = skinTone(a.skin);
-  const top = col(a.top === 'tux' ? '#1d1d24' : a.topColor);
+  const top = tag(col(a.top === 'tux' ? '#1d1d24' : a.topColor), topKind(a, kind));
   const topDark = top.clone().multiplyScalar(0.78);
-  const bottom = col(a.bottomColor);
-  const shirt = col('#f2f2ef');
+  const bottom = tag(col(a.bottomColor), bottomKind(a, kind));
+  const shirt = tag(col('#f2f2ef'), 'jersey');
+  md.k = CLOTH.jersey;
   const sleeve = SLEEVES[a.top] || 'short';
   const hem = HEM[a.top] || 0.97;
   const g = B.g, gl = 1 + (g - 1) * 0.6, fem = B.fem;
@@ -457,7 +484,8 @@ function buildBody(md, a, kind, B) {
   if (a.top === 'tshirt') cuts.push(1.502);
   if (a.top === 'tank') cuts.push(1.33, 1.405);
   if (kind === 'police') cuts.push(0.985, 1.035);
-  const policeTorso = (th, y, x) => (y > 0.985 && y < 1.035 ? col('#161616') : torsoColor(th, y, x));
+  const BELT = tag(col('#161616'), 'leather');
+  const policeTorso = (th, y, x) => (y > 0.985 && y < 1.035 ? BELT : torsoColor(th, y, x));
   const v0 = md.pos.length / 3;
   tube(md, cutRings(rows, cuts.sort((p, q) => p - q)).map((r) => ({ ...r, c: kind === 'police' ? policeTorso : torsoColor })), { n: 40, pw: 2.3 });
   md.soft.push([v0, md.pos.length / 3, 0.95]);
@@ -466,16 +494,16 @@ function buildBody(md, a, kind, B) {
   if (a.top === 'suit' || a.top === 'tux') {
     const vw = (y) => 0.072 * g * clamp((y - 1.13) / (1.478 - 1.13), 0, 1);
     panel(md, rows, { y0: 1.13, y1: 1.478, x0: (y) => -vw(y), x1: vw, c: shirt, n: 6, m: 10 });
-    const lap = a.top === 'tux' ? col('#2a2a33') : topDark;
+    const lap = a.top === 'tux' ? tag(col('#2a2a33'), 'nylon') : topDark; // satin facings on a tux
     for (const sx of [-1, 1]) {
       const inner = (y) => sx * vw(y), outer = (y) => sx * (vw(y) + lerp(0.012, 0.03, clamp((y - 1.13) / 0.35, 0, 1)));
       panel(md, rows, { y0: 1.13, y1: 1.478, x0: sx < 0 ? outer : inner, x1: sx < 0 ? inner : outer, off: 0.004, c: lap, n: 2, m: 10 });
     }
     if (a.top === 'suit') {
       const tw = (y) => (y > 1.44 ? 0.012 : y > 1.19 ? lerp(0.018, 0.0085, (y - 1.19) / 0.25) : 0.018 * clamp((y - 1.155) / 0.035, 0, 1));
-      panel(md, rows, { y0: 1.155, y1: 1.465, x0: (y) => -tw(y), x1: tw, off: 0.0065, c: col('#8e1b25'), n: 2, m: 10 });
+      panel(md, rows, { y0: 1.155, y1: 1.465, x0: (y) => -tw(y), x1: tw, off: 0.0065, c: tag(col('#8e1b25'), 'nylon'), n: 2, m: 10 });
     } else {
-      const k = col('#0d0d10');
+      const k = tag(col('#0d0d10'), 'nylon');
       for (const sx of [-1, 1]) ellipsoid(md, 0.02, 0.012, 0.006, k, CHEST, { m4: xform(0.017, 1.455, frontZ(rows, 0.017, 1.455) + 0.008, 0, 0, 0.25), sx, n: 8, m: 5 });
       ellipsoid(md, 0.006, 0.007, 0.006, k, CHEST, { m4: xform(0, 1.455, frontZ(rows, 0, 1.455) + 0.01), n: 6, m: 4 });
     }
@@ -497,7 +525,7 @@ function buildBody(md, a, kind, B) {
   if (a.top === 'hoodie') {
     const pw = (y) => lerp(0.108, 0.086, (y - 1.0) / 0.14) * g;
     panel(md, rows, { y0: 1.0, y1: 1.14, x0: (y) => -pw(y), x1: pw, off: 0.004, c: top.clone().multiplyScalar(0.9), n: 8, m: 4 });
-    const str = col('#efefea');
+    const str = tag(col('#efefea'), 'twill');
     for (const sx of [-1, 1]) {
       const z0 = frontZ(rows, 0.032, 1.47), z1 = frontZ(rows, 0.036, 1.37);
       pipe(md, [[0.032, 1.475, z0 + 0.01], [0.034, 1.42, (z0 + z1) / 2 + 0.01], [0.036, 1.37, z1 + 0.008]], 0.0032, str, CHEST, { sx, n: 5 });
@@ -577,7 +605,7 @@ function buildBody(md, a, kind, B) {
   // ---- legs: hip to ankle; trousers hang straighter than a bare leg
   const pants = a.bottom === 'pants';
   const shorts = a.bottom === 'shorts';
-  const sock = col(lum(a.shoes) < 0.3 ? '#2a2a2e' : '#f1f1ee');
+  const sock = tag(col(lum(a.shoes) < 0.3 ? '#2a2a2e' : '#f1f1ee'), 'knit');
   for (let s = 0; s < 2; s++) {
     const Th = THIGH[s], Sh = SHIN[s], Ft = FOOT[s];
     const legColor = (th, y) => {
@@ -672,9 +700,9 @@ function buildHand(md, s, skin, a, kind, shX = P.shX) {
   ellipsoid(md, 0.0105, 0.027, 0.0105, skin, Hd, { m4: xform(wx - 0.011, wy - 0.052, 0.038, 0.45, 0, -0.12), sx, n: 8, m: 6 });
   if (kind === 'boss' && s === 0) {
     // briefcase in the right hand
-    const c = col('#5b3a1a');
+    const c = tag(col('#5b3a1a'), 'leather');
     ellipsoid(md, 0.045, 0.15, 0.2, c, Hd, { m4: xform(wx + 0.01, wy - 0.3, 0.0), sx, pw: 6, pwy: 6, n: 16, m: 8 });
-    pipe(md, [[wx + 0.01, wy - 0.14, -0.05], [wx + 0.01, wy - 0.115, -0.03], [wx + 0.01, wy - 0.115, 0.03], [wx + 0.01, wy - 0.14, 0.05]], 0.008, col('#2b1c0e'), Hd, { sx, n: 6 });
+    pipe(md, [[wx + 0.01, wy - 0.14, -0.05], [wx + 0.01, wy - 0.115, -0.03], [wx + 0.01, wy - 0.115, 0.03], [wx + 0.01, wy - 0.14, 0.05]], 0.008, tag(col('#2b1c0e'), 'leather'), Hd, { sx, n: 6 });
     ellipsoid(md, 0.047, 0.012, 0.012, col('#c9a253'), Hd, { m4: xform(wx + 0.01, wy - 0.17, 0.0), sx, n: 6, m: 4, g: 1 });
   }
   void a;
@@ -682,8 +710,8 @@ function buildHand(md, s, skin, a, kind, shX = P.shX) {
 
 function buildShoe(md, s, a) {
   const Ft = FOOT[s], sx = SX[s];
-  const up = col(a.shoes);
-  const sole = col(lum(a.shoes) < 0.25 ? '#262626' : '#f2f1ec');
+  const up = tag(col(a.shoes), lum(a.shoes) < 0.12 || a.shoes === '#5c4033' || a.shoes === '#8d5524' ? 'leather' : 'twill');
+  const sole = tag(col(lum(a.shoes) < 0.25 ? '#262626' : '#f2f1ec'), 'rubber');
   const y0 = 0, ax = P.hipX;
   // sections along the foot, heel to toe: z, half width, bottom, top
   const S = [
@@ -710,8 +738,9 @@ function buildShoe(md, s, a) {
 
 // ---------------------------------------------------------------------------------------------- face, hair, hats
 function buildFace(md, a, kind) {
+  md.k = CLOTH.skin;
   const skin = skinTone(a.skin);
-  const brow = col(a.hairColor).multiplyScalar(0.7);
+  const brow = tag(col(a.hairColor).multiplyScalar(0.7), 'hair');
   const lips = mix(skin, col('#9a3b3b'), 0.3).multiplyScalar(0.84);
   // the head itself
   tube(md, HEADR.map(([y, rx, zf, zb, cz]) => ({ y, rx, zf, zb, cz, w: HEAD, c: skin })), { n: 28, pw: 2.15, ref: new THREE.Vector3(0, 1.67, 0) });
@@ -721,15 +750,15 @@ function buildFace(md, a, kind) {
   ellipsoid(md, 0.012, 0.026, 0.015, skin.clone().multiplyScalar(0.97), HEAD, { m4: xform(0, 1.652, 0.094, -0.35, 0, 0), n: 10, m: 6 });
   ellipsoid(md, 0.0115, 0.01, 0.011, skin.clone().multiplyScalar(0.96), HEAD, { m4: xform(0, 1.635, 0.104), n: 10, m: 6 });
   // eyes: white, iris; the eyes bone shuts them to blink
-  const iris = col(kind === 'police' ? '#2d2a26' : ['#3b2a1e', '#2a3f5a', '#33452a', '#1d1a17'][Math.abs(hashOf(a.skin + a.hairColor)) % 4]);
+  const iris = tag(col(kind === 'police' ? '#2d2a26' : ['#3b2a1e', '#2a3f5a', '#33452a', '#1d1a17'][Math.abs(hashOf(a.skin + a.hairColor)) % 4]), 'eye');
   for (const sx of [-1, 1]) {
     if (md.lod < 0.5) { // far away an eye is a dark dot
       ellipsoid(md, 0.011, 0.008, 0.006, iris.clone().multiplyScalar(0.6), EYES, { m4: xform(0.034, 1.677, 0.088), sx, n: 6, m: 3 });
       continue;
     }
-    ellipsoid(md, 0.0135, 0.0095, 0.008, col('#f2efea'), EYES, { m4: xform(0.034, 1.677, 0.086), sx, n: 10, m: 6 });
+    ellipsoid(md, 0.0135, 0.0095, 0.008, tag(col('#f2efea'), 'eye'), EYES, { m4: xform(0.034, 1.677, 0.086), sx, n: 10, m: 6 });
     ellipsoid(md, 0.0068, 0.0068, 0.003, iris, EYES, { m4: xform(0.034, 1.677, 0.0925), sx, n: 8, m: 5 });
-    ellipsoid(md, 0.0032, 0.0032, 0.0016, col('#0b0b0b'), EYES, { m4: xform(0.034, 1.677, 0.0953), sx, n: 6, m: 4 });
+    ellipsoid(md, 0.0032, 0.0032, 0.0016, tag(col('#0b0b0b'), 'eye'), EYES, { m4: xform(0.034, 1.677, 0.0953), sx, n: 6, m: 4 });
     // brows
     ellipsoid(md, 0.017, 0.0035, 0.005, brow, HEAD, { m4: xform(0.036, 1.6985, 0.093, 0, 0, -0.1), sx, n: 8, m: 4 });
   }
@@ -745,8 +774,9 @@ const hairline = (th) => 1.676 + 0.135 * Math.sin(0.0075 + 0.475 * Math.cos(th) 
 function buildHair(md, a, covered) {
   const style = a.hair;
   if (style === 'none') return;
-  const c = col(a.hairColor);
+  const c = tag(col(a.hairColor), style === 'afro' || style === 'curly' ? 'curly' : 'hair');
   const dark = c.clone().multiplyScalar(0.82);
+  md.k = c.k;
   const capC = (t) => mix(dark, c, Math.min(1, t * 1.6));
   const cap = (inf0, inf1, line = hairline) => headShell(md, { bottom: line, inflate: (t) => inf0 + (inf1 - inf0) * t, c: capC });
   if (covered) {
@@ -785,7 +815,7 @@ function buildHair(md, a, covered) {
   }
   if (style === 'afro') buildAfro(md, c, dark);
   if (style === 'mohawk') {
-    headShell(md, { bottom: hairline, inflate: () => 0.0025, c: mix(skinTone(a.skin), dark, 0.45), rows: 6 }); // shaved sides
+    headShell(md, { bottom: hairline, inflate: () => 0.0025, c: tag(mix(skinTone(a.skin), dark, 0.45), 'hair'), rows: 6 }); // shaved sides
     for (let i = 0; i < 7; i++) {
       const el = lerp(0.45, -0.5, i / 6) + Math.PI / 2; // front to back over the top
       const y = 1.676 + Math.sin(el) * 0.135, z = Math.cos(el) * 0.118 - 0.01;
@@ -900,10 +930,11 @@ function buildLongHair(md, c, dark) {
 
 function buildHat(md, style, a, kind) {
   if (!style || style === 'none') return;
-  const c = col(a.topColor);
+  const c = tag(col(a.topColor), style === 'beanie' ? 'knit' : 'twill');
+  md.k = CLOTH.twill;
   if (style === 'cap' || style === 'police') {
-    const crown = style === 'police' ? col('#1b2f4f') : c;
-    const brim = style === 'police' ? col('#111111') : c.clone().multiplyScalar(0.78);
+    const crown = style === 'police' ? tag(col('#1b2f4f'), 'twill') : c;
+    const brim = style === 'police' ? tag(col('#111111'), 'leather') : c.clone().multiplyScalar(0.78);
     headShell(md, { bottom: (th) => 1.707 + 0.012 * Math.cos(th), inflate: (t) => 0.013 + t * 0.004, c: crown, rows: 7 });
     // the peak: a flat, slightly curved plate out front
     ellipsoid(md, 0.075, 0.0055, 0.06, brim, HEAD, { m4: xform(0, 1.714, 0.118, 0.22, 0, 0), n: 18, m: 4, pw: 2.2 });
@@ -913,14 +944,14 @@ function buildHat(md, style, a, kind) {
   if (style === 'beanie') {
     headShell(md, { bottom: (th) => 1.672 + 0.022 * Math.cos(th), inflate: (t) => 0.016 + t * 0.012, c, rows: 8 });
     headShell(md, { bottom: (th) => 1.668 + 0.022 * Math.cos(th), top: (th) => 1.705 + 0.022 * Math.cos(th), inflate: () => 0.023, c: c.clone().multiplyScalar(0.85), rows: 2 });
-    ellipsoid(md, 0.028, 0.026, 0.028, col('#f2f2ee'), HEAD, { m4: xform(0, 1.843, -0.012), n: 10, m: 6 });
+    ellipsoid(md, 0.028, 0.026, 0.028, tag(col('#f2f2ee'), 'fleece'), HEAD, { m4: xform(0, 1.843, -0.012), n: 10, m: 6 });
   }
   if (style === 'cowboy') {
-    const b = col('#8a5a2b');
+    const b = tag(col('#8a5a2b'), 'wool'); // felt
     tube(md, [
       { y: 1.715, rx: 0, zf: 0, zb: 0, w: HEAD, c: b },
       { y: 1.716, rx: 0.098, zf: 0.112, zb: 0.112, w: HEAD, c: b },
-      { y: 1.735, rx: 0.098, zf: 0.112, zb: 0.112, w: HEAD, c: col('#4a2f17') },
+      { y: 1.735, rx: 0.098, zf: 0.112, zb: 0.112, w: HEAD, c: tag(col('#4a2f17'), 'leather') },
       { y: 1.745, rx: 0.097, zf: 0.11, zb: 0.11, w: HEAD, c: b },
       { y: 1.83, rx: 0.088, zf: 0.1, zb: 0.1, w: HEAD, c: b },
       { y: 1.855, rx: 0.06, zf: 0.07, zb: 0.07, w: HEAD, c: b },
@@ -929,7 +960,7 @@ function buildHat(md, style, a, kind) {
     brimRing(md, 0.1, 0.19, 1.718, b, (th) => 0.06 * Math.sin(th) ** 2);
   }
   if (style === 'headphones') {
-    const band = col('#202022'), cup = col('#d8343f');
+    const band = tag(col('#202022'), 'leather'), cup = tag(col('#d8343f'), 'gloss');
     const pts = [];
     for (let i = 0; i <= 14; i++) { const ang = Math.PI * (i / 14); pts.push([Math.cos(ang) * 0.103, 1.676 + Math.sin(ang) * 0.143, -0.008]); }
     pipe(md, pts, 0.008, band, HEAD, { n: 8 });
@@ -955,11 +986,11 @@ function buildHat(md, style, a, kind) {
     ellipsoid(md, 0.135, 0.075, 0.14, w, HEAD, { m4: xform(0, 1.845, -0.008), n: 22, m: 8 });
   }
   if (style === 'tophat') {
-    const k = col('#151518');
+    const k = tag(col('#151518'), 'wool');
     tube(md, [
       { y: 1.716, rx: 0, zf: 0, zb: 0, w: HEAD, c: k },
       { y: 1.717, rx: 0.09, zf: 0.1, zb: 0.1, w: HEAD, c: k },
-      { y: 1.75, rx: 0.091, zf: 0.101, zb: 0.101, w: HEAD, c: col('#a31621') },
+      { y: 1.75, rx: 0.091, zf: 0.101, zb: 0.101, w: HEAD, c: tag(col('#a31621'), 'nylon') },
       { y: 1.755, rx: 0.091, zf: 0.101, zb: 0.101, w: HEAD, c: k },
       { y: 1.92, rx: 0.095, zf: 0.105, zb: 0.105, w: HEAD, c: k },
       { y: 1.921, rx: 0, zf: 0, zb: 0, w: HEAD, c: k },
@@ -1027,7 +1058,8 @@ function orientRing(md, grid, n, y, rm) {
 
 function buildGlasses(md, style) {
   if (!style || style === 'none') return;
-  const frame = col(style === 'star' ? '#ff4fa3' : style === 'monocle' ? '#d9a93a' : '#1b1b20');
+  const frame = tag(col(style === 'star' ? '#ff4fa3' : style === 'monocle' ? '#d9a93a' : '#1b1b20'), 'gloss');
+  md.k = CLOTH.gloss;
   const y = 1.677, z = 0.101;
   const loop = (cx, rx, ry, t, pw = 2, g = 0) => {
     const pts = [];
@@ -1056,7 +1088,7 @@ function buildGlasses(md, style) {
       const pts = [];
       for (let i = 0; i <= 10; i++) { const r = i % 2 ? 0.012 : 0.028, ang = (i / 10) * Math.PI * 2 + Math.PI / 2; pts.push([0.036 * sx + Math.cos(ang) * r, y + Math.sin(ang) * r, z + 0.002]); }
       pipe(md, pts, 0.004, frame, HEAD, { n: 5 });
-      ellipsoid(md, 0.016, 0.016, 0.002, col('#ffb8dc'), HEAD, { m4: xform(0.036 * sx, y, z), n: 10, m: 4 });
+      ellipsoid(md, 0.016, 0.016, 0.002, tag(col('#ffb8dc'), 'eye'), HEAD, { m4: xform(0.036 * sx, y, z), n: 10, m: 4 });
     }
     temples(0.003);
   }
@@ -1071,22 +1103,23 @@ function buildGlasses(md, style) {
 function buildAccessory(md, a, kind, B, rows) {
   const acc = a.acc;
   const g = B.g;
+  md.k = CLOTH.jersey;
   if (acc === 'tie' && a.top !== 'suit' && a.top !== 'tux') {
-    const c = col('#8e1b25');
+    const c = tag(col('#8e1b25'), 'nylon');
     // follows the chest down, just off the shirt
     const tw = (y) => (y > 1.44 ? 0.012 : y > 1.19 ? lerp(0.018, 0.0085, (y - 1.19) / 0.25) : 0.018 * clamp((y - 1.155) / 0.035, 0, 1));
     panel(md, rows, { y0: 1.155, y1: 1.465, x0: (y) => -tw(y), x1: tw, off: 0.004, c, n: 2, m: 10 });
     ellipsoid(md, 0.013, 0.011, 0.007, c, CHEST, { m4: xform(0, 1.468, frontZ(rows, 0, 1.468) + 0.006), n: 8, m: 5 });
   }
   if (acc === 'scarf') {
-    const c = col('#c42b2b');
+    const c = tag(col('#c42b2b'), 'knit');
     const pts = [];
     for (let i = 0; i <= 16; i++) { const ang = (i / 16) * Math.PI * 2; pts.push([Math.sin(ang) * 0.075, 1.49 + Math.cos(ang) * 0.008, Math.cos(ang) * 0.075]); }
     pipe(md, pts, 0.024, c, [[NECK, 0.5], [CHEST, 0.5]], { n: 8 });
     pipe(md, [[0.035, 1.47, 0.085], [0.04, 1.4, 0.115], [0.045, 1.32, 0.122]], 0.016, c, CHEST, { n: 6 });
   }
   if (acc === 'backpack') {
-    const c = col('#3b5b44'), d = c.clone().multiplyScalar(0.7);
+    const c = tag(col('#3b5b44'), 'nylon'), d = c.clone().multiplyScalar(0.7);
     ellipsoid(md, 0.13 * g, 0.17, 0.065, c, CHEST, { m4: xform(0, 1.24, -0.105 * g - 0.07), n: 16, m: 8, pw: 4, pwy: 4 });
     ellipsoid(md, 0.09 * g, 0.07, 0.03, d, CHEST, { m4: xform(0, 1.17, -0.105 * g - 0.135), n: 12, m: 6, pw: 4, pwy: 4 });
     for (const sx of [-1, 1]) {
@@ -1094,11 +1127,11 @@ function buildAccessory(md, a, kind, B, rows) {
     }
   }
   if (acc === 'mustache' || acc === 'beard') {
-    const c = col(a.hairColor);
+    const c = tag(col(a.hairColor), 'hair');
     for (const sx of [-1, 1]) ellipsoid(md, 0.017, 0.006, 0.006, c, HEAD, { m4: xform(0.013, 1.624, 0.102, 0, 0, -0.22), sx, n: 8, m: 5 });
   }
   if (acc === 'beard') {
-    const c = col(a.hairColor);
+    const c = tag(col(a.hairColor), 'hair');
     headShell(md, {
       bottom: () => 1.547, top: (th) => 1.604 + 0.055 * Math.min(1, Math.abs(th) / 1.3), inflate: (t) => 0.006 + 0.006 * (1 - t),
       th0: -1.75, th1: 1.75, n: 20, rows: 5, c,
@@ -1111,7 +1144,7 @@ function buildAccessory(md, a, kind, B, rows) {
     pipe(md, pts, 0.005, gold, CHEST, { n: 6, g: 1 });
   }
   if (acc === 'cape') {
-    const c = col('#a3161f');
+    const c = tag(col('#a3161f'), 'nylon');
     md.begin();
     const grid = [];
     const rows = 9, n = 12;
@@ -1141,7 +1174,7 @@ function buildAccessory(md, a, kind, B, rows) {
   }
   if (a.top === 'hoodie') {
     // the hood bunched up at the back of the neck
-    const c = col(a.topColor).multiplyScalar(0.86);
+    const c = tag(col(a.topColor).multiplyScalar(0.86), 'fleece');
     const half = [[0.018, 1.425], [0.05, 1.462], [0.08, 1.5, 0.018], [0.078, 1.512, -0.05], [0.04, 1.52, -0.085]];
     const ctl = [];
     for (const [x, y, z] of half) ctl.push(new THREE.Vector3(x * g, y, z ?? frontZ(rows, x * g, y) + 0.008));
@@ -1152,7 +1185,7 @@ function buildAccessory(md, a, kind, B, rows) {
   }
   if (a.top === 'jacket' || kind === 'police') {
     // a stand-up collar
-    const c = col(a.top === 'tux' ? '#1d1d24' : a.topColor).multiplyScalar(0.9);
+    const c = tag(col(a.top === 'tux' ? '#1d1d24' : a.topColor).multiplyScalar(0.9), topKind(a, kind));
     tube(md, [
       { y: 1.475, rx: 0.068, zf: 0.066, zb: 0.07, cz: -0.004, w: [[CHEST, 0.6], [NECK, 0.4]], c },
       { y: 1.53, rx: 0.062, zf: 0.06, zb: 0.064, cz: -0.004, w: [[CHEST, 0.3], [NECK, 0.7]], c },
@@ -1167,7 +1200,7 @@ let MATS = null;
 function charMaterials() {
   if (!MATS) {
     MATS = [
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 }),
+      patchCloth(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 })),
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.85 }),
     ];
   }

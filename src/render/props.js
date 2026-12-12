@@ -5,6 +5,7 @@ import { toon, glow, textTexture, basic } from './materials.js';
 import { compactGroup } from './batch.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WHEEL_R, bodyPreset, loftBody, sideX, bodyTopY, surfaceY, tyreGeometry, rimParts } from './carbody.js';
+import { patchCarPaint, patchTyre, carSeams } from './surfaces.js';
 export { WHEEL_R };
 
 const G = {};
@@ -182,19 +183,21 @@ const CAR_COLORS = ['#f2f2f0', '#eeeeec', '#c9ccd1', '#a7adb4', '#7d848c', '#3a3
 
 // ---- cars: lofted bodies (see carbody.js), shared geometries and cached materials
 const carMats = new Map();
-function paintMat(color, irid = false) {
-  const k = `${color}|${irid}`;
+/** model: the car body whose panel gaps (doors, bonnet, boot) the paint shows; none for the van (grime only). */
+function paintMat(color, irid = false, model = null) {
+  const k = `${color}|${irid}|${model}`;
   let m = carMats.get(k);
   if (!m) {
     m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.45, roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.1 });
     if (irid) { m.iridescence = 1; m.iridescenceIOR = 1.6; m.iridescenceThicknessMinimum = 200; m.iridescenceThicknessMaximum = 900; }
+    patchCarPaint(m, model ? carSeams(bodyPreset(model), model === 'city') : null);
     carMats.set(k, m);
   }
   return m;
 }
 const CAR_GLASS = new THREE.MeshPhysicalMaterial({ color: '#0b1622', metalness: 0.3, roughness: 0.04, clearcoat: 1, envMapIntensity: 1.4 });
 const CAR_DARK = new THREE.MeshStandardMaterial({ color: '#141418', roughness: 0.55, metalness: 0.2 });
-const CAR_TYRE = new THREE.MeshStandardMaterial({ color: '#111114', roughness: 0.85 });
+const CAR_TYRE = patchTyre(new THREE.MeshStandardMaterial({ color: '#16161a', roughness: 0.85 }));
 const CAR_RIM = new THREE.MeshStandardMaterial({ color: '#c9ced6', metalness: 0.95, roughness: 0.22, envMapIntensity: 1.2 });
 const CAR_LED = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e8f6ff').multiplyScalar(1.6), toneMapped: false });
 const CAR_TAIL = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1e3c').multiplyScalar(1.4), toneMapped: false });
@@ -293,9 +296,9 @@ export function makeCar(color = null, opts = {}) {
   const g = new THREE.Group();
   const c = opts.police ? '#f4f6fb' : opts.taxi ? '#ffcc00' : color || CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
   const irid = opts.iridescent ?? false;
-  const paint = paintMat(c, irid);
+  const paint = paintMat(c, irid, model);
   for (const [slot, gg] of Object.entries(slots)) {
-    const mat = slot === 'paint' ? paint : slot === 'paint2' ? paintMat('#1d3557') : SLOT_MAT[slot];
+    const mat = slot === 'paint' ? paint : slot === 'paint2' ? paintMat('#1d3557', false, model) : SLOT_MAT[slot];
     const m = new THREE.Mesh(gg, mat);
     m.castShadow = slot !== 'led' && slot !== 'tail';
     m.receiveShadow = true;

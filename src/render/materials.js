@@ -27,6 +27,8 @@ const PBR_KEYS = ['roughness', 'metalness', 'envMapIntensity', 'clearcoat'];
 // Lambert for matte surfaces, which looks close and costs a lot less
 let pbrAll = true;
 let curQuality = 'high';
+/** The quality new materials are made for ('low', 'medium' or 'high'). */
+export const materialQuality = () => curQuality;
 export function setMaterialQuality(q) {
   if (q === curQuality) return;
   curQuality = q;
