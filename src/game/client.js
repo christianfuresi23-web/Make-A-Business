@@ -248,7 +248,7 @@ export class GameClient {
   buildCity(seed) {
     if (this.cityView) { this.breakdowns.clear(); this.cityView.root.removeFromParent(); disposeTree(this.cityView.root); }
     this.city = generateCity(seed);
-    this.cityView = new CityView(this.city, { onHonk: () => this.audio.play('honk') });
+    this.cityView = new CityView(this.city, { onHonk: () => this.audio.play('honk'), lampLights: this.engine.quality === 'low' ? 0 : 6 });
     this.cityView.root.visible = false;
     this.engine.scene.add(this.cityView.root);
     this.map = new MapRenderer(this.city);
@@ -569,7 +569,7 @@ export class GameClient {
         const app = this.app.profile.appearance;
         this.me.setAppearance(v === 'jail' ? jailOutfit(app) : app);
       }
-      this.engine.setPost(v === 'lobby' || v === 'jail');
+      this.engine.setPost(true); // bloom, grade and (high quality) ambient occlusion everywhere
       if (prev && v !== 'forest' && prev !== 'forest' && !this.ride && !this.pickup) this.fadeIn(0.6);
     }
     const play = (v === 'lobby' || v === 'city' || v === 'jail' || v === 'house') && !this.ride && !this.pickup;
@@ -1265,10 +1265,10 @@ export class GameClient {
       // the ride in is always in the morning (the clock still reads 20:00 from the evening before)
       const dark = this.engine.setClock(this.ride ? DAY_START_MIN : this.clock);
       const q = this.engine.quality;
-      this.engine.setFog(q === 'low' ? 60 : 90, q === 'low' ? 260 : q === 'high' ? 520 : 380);
+      this.engine.setFog(q === 'low' ? 60 : 80, q === 'low' ? 300 : q === 'high' ? 850 : 650);
       const cine = this.ride || this.pickup;
       this.cityView.setDrop(cine ? null : jobTarget(this));
-      this.cityView.update(dt, { dark, player: cine ? null : this.ctrl.pos, insidePlot: cine ? null : this.insidePlot, beacons: !this.pickup });
+      this.cityView.update(dt, { dark, player: cine ? null : this.ctrl.pos, insidePlot: cine ? null : this.insidePlot, beacons: !this.pickup, focus: this.engine.focus });
       if (!cine) this.engine.follow(this.ctrl.pos.x, this.ctrl.pos.y, this.ctrl.pos.z);
     } else if (this.view === 'house') {
       this.engine.follow(this.ctrl.pos.x, 0, this.ctrl.pos.z);

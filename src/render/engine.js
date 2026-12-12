@@ -5,7 +5,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { makeSky, skyRadiance, luminance } from './sky.js';
 
 const SKY_VERT = `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }`;
 const SKY_FRAG = `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vDir;
@@ -24,8 +27,9 @@ const PRESETS = {
   morning: { top: '#5b93cf', mid: '#f3d2b0', bottom: '#8a9a86', sun: '#ffdcb0', sunI: 2.6, hemiSky: '#cfe2f5', hemiGround: '#5e6450', hemiI: 0.55, fog: '#e6d3bf', env: 0.75, ground: '#5d5a52' },
   noon: { top: '#3b7fd0', mid: '#b9d7ef', bottom: '#8a9a86', sun: '#fff6e6', sunI: 3.1, hemiSky: '#dcebf8', hemiGround: '#6b6f5c', hemiI: 0.55, fog: '#c9dcec', env: 0.85, ground: '#66645d' },
   sunset: { top: '#44508f', mid: '#f29a6c', bottom: '#6e6276', sun: '#ffa865', sunI: 2.3, hemiSky: '#f3c7aa', hemiGround: '#4d4450', hemiI: 0.45, fog: '#d99c80', env: 0.6, ground: '#4a4440' },
-  dusk: { top: '#1c2350', mid: '#6d5688', bottom: '#2a2638', sun: '#a5a0f0', sunI: 0.9, hemiSky: '#7f80c0', hemiGround: '#28263a', hemiI: 0.4, fog: '#40395f', env: 0.35, ground: '#25232c' },
-  night: { top: '#060a1a', mid: '#151c40', bottom: '#05070f', sun: '#9fb4ff', sunI: 0.5, hemiSky: '#4d5a92', hemiGround: '#11121c', hemiI: 0.35, fog: '#0c1129', env: 0.22, ground: '#101014' },
+  // after sunset the light is the sky's: soft, blue and still enough to see the street by
+  dusk: { top: '#1c2350', mid: '#6d5688', bottom: '#2a2638', sun: '#b3b4f0', sunI: 0.75, hemiSky: '#8c95d0', hemiGround: '#2e2c40', hemiI: 0.75, fog: '#40395f', env: 0.6, ground: '#25232c' },
+  night: { top: '#060a1a', mid: '#151c40', bottom: '#05070f', sun: '#9fb4ff', sunI: 0.45, hemiSky: '#5a68a8', hemiGround: '#15161f', hemiI: 0.55, fog: '#0c1129', env: 0.45, ground: '#101014' },
   lobby: { top: '#15110f', mid: '#1c1714', bottom: '#120e0c', sun: '#ffe2c0', sunI: 1.05, hemiSky: '#ffe3c8', hemiGround: '#3a2f2b', hemiI: 0.58, fog: '#17120f', env: 0.55, room: true },
   // inside the police station: cold strip lights; the yard has open sky above it
   station: { top: '#6f9ccc', mid: '#c9d8e4', bottom: '#8a8f94', sun: '#fff4e2', sunI: 2.4, hemiSky: '#e8eef5', hemiGround: '#55575c', hemiI: 0.5, fog: '#b9c4cc', env: 0.45, room: true },
@@ -35,6 +39,42 @@ const PRESETS = {
 
 const tmpA = new THREE.Color(), tmpB = new THREE.Color();
 function mixHex(a, b, t) { return tmpA.set(a).lerp(tmpB.set(b), t).clone(); }
+
+/** Piecewise linear lookup in a table of [x, y] pairs. */
+function lookup(table, x) {
+  if (x <= table[0][0]) return table[0][1];
+  for (let i = 1; i < table.length; i++) {
+    const [x1, y1] = table[i];
+    if (x <= x1) { const [x0, y0] = table[i - 1]; return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0); }
+  }
+  return table[table.length - 1][1];
+}
+// how high the sun is (degrees) through the day: low and warm at 08:00, highest after midday, just under the
+// horizon at 20:00 (the blue hour, when the shop closes)
+const SUN_ELEVATION = [[6, -2], [8, 21], [10, 44], [12.5, 61], [15, 47], [17, 25], [18.5, 9], [19.25, 2.6], [19.6, 0.4], [20, -1.1], [21, -5]];
+// how bright the sky near the horizon is, like a camera's auto exposure would show it (linear, before tone mapping)
+const SKY_LEVEL = [[6, 0.3], [8, 0.78], [12, 0.88], [16, 0.84], [18.5, 0.66], [19.25, 0.42], [19.6, 0.24], [20, 0.115], [21, 0.04]];
+// the eye (and a camera) opens up as the light goes: brighter exposure after sunset
+const EXPOSURE = [[18.5, 1], [19.3, 1.12], [20, 1.42], [21, 1.6]];
+
+// last pass: a gentle vignette and a touch of contrast, in display space
+const GRADE = {
+  uniforms: { tDiffuse: { value: null }, vignette: { value: 0.32 }, contrast: { value: 1.04 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float vignette; uniform float contrast; varying vec2 vUv;
+void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - 0.5;
+  c.rgb = clamp((c.rgb - 0.5) * contrast + 0.5, 0.0, 1.0);
+  c.rgb *= 1.0 - vignette * smoothstep(0.12, 0.62, dot(d, d) * 1.9);
+  gl_FragColor = c; }`,
+};
+const tmpDir = new THREE.Vector3();
+// three's ACES filmic curve for one channel (the fog is mixed in after tone mapping when there is no post pass)
+function aces(v) {
+  const x = v / 0.6;
+  const a = x * (x + 0.0245786) - 0.000090537, b = x * (0.983729 * x + 0.432951) + 0.238081;
+  return Math.min(1, Math.max(0, a / b));
+}
+const sunV = [0, 1, 0], dirV = [0, 0, 0], radA = [0, 0, 0], radB = [0, 0, 0];
 
 export class Engine {
   constructor(canvas, settings) {
@@ -82,6 +122,20 @@ export class Engine {
     });
     this.envScene = new THREE.Scene();
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), this.envMat));
+    // outdoors: the physically based sky, and a copy of it (no sun disc) over a ground disc for the reflections
+    this.physSky = makeSky();
+    this.physSky.scale.setScalar(900);
+    this.physSky.renderOrder = -10;
+    this.scene.add(this.physSky);
+    this.envSky = makeSky({ sunDisc: false, saturation: 0.5 });
+    this.envSky.scale.setScalar(50);
+    this.envGround = new THREE.Mesh(new THREE.CircleGeometry(60, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#555048', side: THREE.DoubleSide }));
+    this.envGround.position.y = -1;
+    this.envSkyScene = new THREE.Scene();
+    this.envSkyScene.add(this.envSky, this.envGround);
+    this.sunSky = new THREE.Vector3(0.3, 0.9, 0.3).normalize(); // where the sky draws the sun (may be under the horizon)
+    this.skyGain = 0.1;
+    this.fogHdr = new THREE.Color();
     this.skyEnvRT = null;
     this.envKey = '';
     this.envAt = 0;
@@ -146,6 +200,11 @@ export class Engine {
     this.scene.fog.color.copy(mixHex(A.fog, B.fog, t));
     this.envIntensity = (A.env ?? 0.8) + ((B.env ?? 0.8) - (A.env ?? 0.8)) * t;
     this.envRoom = !!(A.room && B.room);
+    this.bloomThreshold = this.envRoom ? 0.95 : 2.2;
+    if (this.envRoom) this.exposure = 1;
+    this.sky.visible = this.envRoom;
+    this.physSky.visible = !this.envRoom;
+    this.envGround.material.color.copy(mixHex(A.ground || A.bottom, B.ground || B.bottom, t));
     if (!this.envRoom) {
       const u = this.envMat.uniforms;
       u.top.value.copy(this.skyMat.uniforms.top.value);
@@ -161,6 +220,8 @@ export class Engine {
     if (name === 'lobby') this.sunDir.set(0.32, 1, 0.5).normalize();
     if (name === 'station') this.sunDir.set(0.25, 1, 0.42).normalize();
     if (name === 'house') this.sunDir.set(0.06, 1, 0.1).normalize();
+    const hour = { morning: 8, noon: 12.5, sunset: 18.5, dusk: 19.5, night: 21 }[name];
+    if (hour) this.skyAt(hour);
     this.envAt = 0;
   }
 
@@ -169,33 +230,64 @@ export class Engine {
     const sc = this.scene;
     sc.environmentIntensity = this.envIntensity;
     if (this.envRoom) { sc.environment = this.roomEnv; return; }
-    const u = this.envMat.uniforms;
-    u.sunDir.value.copy(this.sunDir);
     // coarse key: the sky drifts slowly, rebuilding the map for every tiny change would cost more than it shows
     const q = (c) => [c.r, c.g, c.b].map((v) => Math.round(v * 24)).join('.');
-    const key = [u.top.value, u.mid.value, u.ground.value, u.sunCol.value].map(q).join('|') + this.sunDir.toArray().map((v) => Math.round(v * 8)).join();
+    const key = q(this.envGround.material.color) + this.sunSky.toArray().map((v) => Math.round(v * 40)).join() + Math.round(Math.log(this.skyGain) * 8);
     const now = performance.now();
     if (key !== this.envKey && (now - this.envAt > 4000 || !this.skyEnvRT)) {
       this.envKey = key;
       this.envAt = now;
-      const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
+      const eu = this.envSky.material.uniforms, pu = this.physSky.material.uniforms;
+      eu.sunPosition.value.copy(this.sunSky);
+      eu.skyGain.value = this.skyGain;
+      eu.skyMax.value = Math.min(1.6, this.skyMax);
+      eu.time.value = pu.time.value;
+      const rt = this.pmrem.fromScene(this.envSkyScene, 0, 0.1, 100);
       if (this.skyEnvRT) this.skyEnvRT.dispose();
       this.skyEnvRT = rt;
     }
     if (this.skyEnvRT) sc.environment = this.skyEnvRT.texture;
   }
 
-  /** Bloom + filmic tone mapping (used in the lobby, medium and high quality only). */
+  /** Post-processing: bloom, ambient occlusion on high quality, a gentle grade (medium and high quality only). */
   setPost(on) { this.postOn = !!on; }
 
   makeComposer() {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: this.quality === 'high' ? 4 : 2 });
+    const high = this.quality === 'high';
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: high ? 4 : 2 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.34, 0.42, 0.96);
+    if (high) {
+      // contact shadows where walls meet the pavement, under cars, in corners; worked out at half resolution
+      const ao = new GTAOPass(this.scene, this.camera, size.x / 2, size.y / 2);
+      const setSize = ao.setSize.bind(ao);
+      ao.setSize = (w, h) => setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+      ao.output = GTAOPass.OUTPUT.Default;
+      ao.blendIntensity = 0.85;
+      ao.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1.6, thickness: 1.5, scale: 1.0, samples: 12 });
+      ao.updatePdMaterial({ radius: 6, rings: 2, samples: 12 });
+      // the sky and see-through things (beacons, glass, light beams) cast no occlusion
+      const render = ao.render.bind(ao);
+      const hidden = [];
+      ao.render = (...args) => {
+        this.sky.visible = this.physSky.visible = false;
+        this.scene.traverseVisible((o) => { if (o.material && o.material.transparent) hidden.push(o); });
+        for (const o of hidden) o.visible = false;
+        render(...args);
+        for (const o of hidden) o.visible = true;
+        hidden.length = 0;
+        this.sky.visible = this.envRoom;
+        this.physSky.visible = !this.envRoom;
+      };
+      this.composer.addPass(ao);
+      this.ao = ao;
+    }
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.32, 0.95);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.grade = new ShaderPass(GRADE);
+    this.composer.addPass(this.grade);
   }
 
   /** Game clock in minutes (480 = 08:00 ... 1200 = 20:00). Returns how dark it is (0..1) for street lamps. */
@@ -208,12 +300,66 @@ export class Engine {
     else if (h < 19.5) { this.setPresetMix('sunset', 'dusk', h - 18.5); dark = (h - 18.5) * 0.7; }
     // 20:00, closing time, is the blue hour: the street lamps are on but you can still see the street
     else { this.setPresetMix('dusk', 'night', Math.min(0.5, (h - 19.5))); dark = 0.7 + Math.min(1, (h - 19.5) * 2) * 0.3; }
-    // the sun travels east -> west
-    const k = Math.min(1, Math.max(0, (h - 7) / 14));
-    const ang = Math.PI * (0.08 + 0.84 * k);
-    this.sunDir.set(Math.cos(ang), Math.max(0.18, Math.sin(ang)), 0.35).normalize();
+    this.skyAt(h);
+    // by day only the sun and its glare bloom; at dusk the lamps and lit windows do
+    this.bloomThreshold = (2.2 - 1.0 * Math.min(1, dark)) / this.exposure;
     return dark;
   }
+
+  /** Puts the sun (sky and light) where it is at hour h. */
+  skyAt(h) {
+    this.exposure = lookup(EXPOSURE, h);
+    // the sun travels east -> west; the sky shows it where it really is, the light never comes from lower than
+    // 12 degrees (long but readable shadows) and keeps lighting the street a little after sunset
+    const k = Math.min(1, Math.max(0, (h - 7) / 14));
+    const ang = Math.PI * (0.08 + 0.84 * k);
+    const hx = Math.cos(ang), hz = 0.35, hl = Math.hypot(hx, hz);
+    const el = lookup(SUN_ELEVATION, h) * (Math.PI / 180);
+    this.sunSky.set((Math.cos(el) * hx) / hl, Math.sin(el), (Math.cos(el) * hz) / hl);
+    const le = Math.max(el, 0.21);
+    this.sunDir.set((Math.cos(le) * hx) / hl, Math.sin(le), (Math.cos(le) * hz) / hl);
+    // the sky's brightness follows the time of day the way an eye adapts: measured at the horizon, across the sun
+    sunV[0] = this.sunSky.x; sunV[1] = this.sunSky.y; sunV[2] = this.sunSky.z;
+    dirV[0] = -this.sunSky.z; dirV[1] = 0.05; dirV[2] = this.sunSky.x;
+    const n = Math.hypot(dirV[0], dirV[1], dirV[2]) || 1;
+    dirV[0] /= n; dirV[1] /= n; dirV[2] /= n;
+    this.skyGain = lookup(SKY_LEVEL, h) / Math.max(1e-5, luminance(skyRadiance(dirV, sunV, radA)));
+    const u = this.physSky.material.uniforms;
+    u.sunPosition.value.copy(this.sunSky);
+    u.skyGain.value = this.skyGain;
+    // how bright the brightest sky (the glow round the sun) may get: dazzling at noon, a soft glow at dusk
+    this.skyMax = lookup([[8, 3.2], [17, 3.2], [19, 2.2], [20, 1.4], [21, 0.8]], h);
+    u.skyMax.value = this.skyMax;
+  }
+
+  /**
+   * Fog in the colour of the sky at the horizon where the camera looks (brighter and warmer towards the sun),
+   * so distant streets melt into the sky instead of into a flat colour.
+   */
+  updateSkyFog() {
+    const f = this.camera.getWorldDirection(tmpDir);
+    let fx = f.x, fz = f.z;
+    const l = Math.hypot(fx, fz) || 1;
+    fx /= l; fz /= l;
+    dirV[0] = fx * 0.9986; dirV[1] = 0.052; dirV[2] = fz * 0.9986;
+    skyRadiance(dirV, sunV, radA);
+    dirV[0] = -this.sunSky.z; dirV[1] = 0.052; dirV[2] = this.sunSky.x;
+    const n = Math.hypot(dirV[0], dirV[2]) || 1;
+    dirV[0] /= n; dirV[2] /= n;
+    skyRadiance(dirV, sunV, radB);
+    const lb = luminance(radB), la = luminance(radA);
+    const cap = la > lb * 1.7 ? (lb * 1.7) / la : 1;
+    const g = this.skyGain;
+    this.fogHdr.setRGB((radA[0] * cap * 0.55 + radB[0] * 0.45) * g, (radA[1] * cap * 0.55 + radB[1] * 0.45) * g, (radA[2] * cap * 0.55 + radB[2] * 0.45) * g);
+    // the same soft roll-off as the sky shader
+    const fl = Math.max(1e-5, 0.2126 * this.fogHdr.r + 0.7152 * this.fogHdr.g + 0.0722 * this.fogHdr.b), m = this.skyMax || 3;
+    this.fogHdr.multiplyScalar((m * (1 - Math.exp(-fl / m))) / fl);
+    const fog = this.scene.fog.color;
+    if (this.usingPost()) fog.copy(this.fogHdr);
+    else { const e = this.exposure ?? 1; fog.setRGB(aces(this.fogHdr.r * e), aces(this.fogHdr.g * e), aces(this.fogHdr.b * e)); } // drawn after tone mapping
+  }
+
+  usingPost() { return this.postOn && this.quality !== 'low'; }
 
   setFog(near, far) { this.scene.fog.near = near; this.scene.fog.far = far; }
 
@@ -225,7 +371,7 @@ export class Engine {
     if (!this.renderer.compileAsync) return;
     const saved = [];
     for (const o of this.scene.children) {
-      if (o === root || o.isLight || o === this.sky || o === this.sun.target) continue;
+      if (o === root || o.isLight || o === this.sky || o === this.physSky || o === this.sun.target) continue;
       saved.push([o, o.visible]);
       o.visible = false;
     }
@@ -246,15 +392,20 @@ export class Engine {
     this.sun.target.position.set(sx, y, sz);
     this.sun.position.set(sx + this.sunDir.x * d, y + this.sunDir.y * d, sz + this.sunDir.z * d);
     this.sky.position.copy(this.camera.position);
+    this.physSky.position.copy(this.camera.position);
   }
 
   render() {
     this.sky.position.copy(this.camera.position);
+    this.physSky.position.copy(this.camera.position);
+    this.physSky.material.uniforms.time.value = performance.now() / 1000;
+    if (!this.envRoom) this.updateSkyFog();
     this.updateEnvironment();
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
-    if (this.postOn && this.quality !== 'low') {
+    this.renderer.toneMappingExposure = this.exposure ?? 1;
+    if (this.usingPost()) {
       if (!this.composer) this.makeComposer();
+      this.bloom.threshold = this.bloomThreshold ?? 0.95;
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);

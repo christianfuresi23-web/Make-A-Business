@@ -71,11 +71,12 @@ export function buildBusiness(s) {
   const cz = (z0 + z1) / 2, depth = z1 - z0, width = x1 - x0;
 
   // ---- lot ground and floor
-  const lotColor = { farmer: '#90be6d', carwash: '#b8c0c8', cardealer: '#c9ced6' }[type] || (lvl >= 3 ? '#d6d2cb' : '#c8c2b8');
-  b.add(box(LOT.w, 0.06, LOT.d), lotColor, 0, 0.13, 0);
+  const lotColor = { farmer: '#617d3e', carwash: '#8e959c', cardealer: '#a3a8af' }[type] || (lvl >= 3 ? '#aaa59c' : '#9c968c');
+  b.add(box(LOT.w, 0.06, LOT.d), lotColor, 0, 0.13, 0, { surf: type === 'farmer' ? SURF.grass : lvl >= 3 ? SURF.paving : SURF.concrete });
   b.add(box(width, 0.08, depth), floorC, 0, 0.17, cz);
   // walkway to the door
-  b.add(box(3.2, 0.07, 5.8), lvl >= 5 || s.luxury ? '#c1121f' : '#a8a29a', 0, 0.15, 6.0);
+  if (lvl >= 5 || s.luxury) b.add(box(3.2, 0.07, 5.8), '#a3121c', 0, 0.15, 6.0);
+  else b.add(box(3.2, 0.07, 5.8), '#8f8a82', 0, 0.15, 6.0, { surf: SURF.paving });
   if (s.luxury) {
     // luxury: velvet ropes along the red carpet, gold band on the facade, planters with little trees
     for (const side of [-1, 1]) {
@@ -116,6 +117,12 @@ export function buildBusiness(s) {
   }
   b.add(box(doorHalf * 2, WALL_H - 3.0, t), wall, 0, 3.0 + (WALL_H - 3.0) / 2, z1, PL);
   b.add(box(doorHalf * 2 + 0.3, 0.2, 0.55), trim, 0, 3.0, z1);
+  if (lvl < 3 && type !== 'farmer') {
+    // a low concrete plinth all round, where the rain splashes the walls
+    b.add(box(width + 0.08, 0.35, t + 0.08), '#7f7b74', 0, 0.175, z0, { surf: SURF.concrete });
+    for (const side of [-1, 1]) b.add(box(t + 0.08, 0.35, depth), '#7f7b74', side < 0 ? x0 : x1, 0.175, cz, { surf: SURF.concrete });
+    for (const side of [-1, 1]) b.add(box(segW, 0.35, t + 0.08), '#7f7b74', segX * side, 0.175, z1, { surf: SURF.concrete });
+  }
   if (lvl >= 3 && type !== 'thief') b.add(box(width + 0.1, 0.9, t + 0.06), '#8f897e', 0, 0.45, z0 + 0.0001, { surf: SURF.stone });
   if (lvl >= 3 && type !== 'thief') {
     // stone base band on side walls
@@ -515,23 +522,53 @@ export function buildVacant(signText) {
   const b = new Builder();
   const { x0, x1, z0, z1, doorHalf } = BIZ;
   const cz = (z0 + z1) / 2, depth = z1 - z0, width = x1 - x0, t = 0.4;
-  const wall = '#c9bfae', dark = '#8d8270';
-  b.add(box(LOT.w, 0.06, LOT.d), '#b5b09a', 0, 0.13, 0);
-  b.add(box(3.2, 0.07, 5.8), '#a8a29a', 0, 0.15, 6.0);
-  const PL = { surf: SURF.plaster };
+  const wall = '#b9b0a0', dark = '#5f5a52', base = '#7c776f', frame = '#4a4d50';
+  b.add(box(LOT.w, 0.06, LOT.d), '#8f8a80', 0, 0.13, 0, { surf: SURF.concrete });
+  b.add(box(3.2, 0.07, 5.8), '#878279', 0, 0.15, 6.0, { surf: SURF.paving });
+  const PL = { surf: SURF.plaster }, ST = { surf: SURF.stone };
   b.add(box(width, WALL_H, t), wall, 0, WALL_H / 2, z0, PL);
   b.add(box(t, WALL_H, depth), wall, x0, WALL_H / 2, cz, PL);
   b.add(box(t, WALL_H, depth), wall, x1, WALL_H / 2, cz, PL);
   const segW = (x1 - x0) / 2 - doorHalf, segX = doorHalf + segW / 2;
   for (const side of [-1, 1]) {
     b.add(box(segW, WALL_H, t), wall, segX * side, WALL_H / 2, z1, PL);
-    // boarded-up window
-    b.add(box(2.4, 1.5, 0.08), '#3d405b', segX * side, 2.0, z1 + 0.22);
-    for (let k = 0; k < 3; k++) b.add(box(2.7, 0.24, 0.08), '#a47148', segX * side, 1.5 + k * 0.5, z1 + 0.28, { rot: [0, 0, (k - 1) * 0.18] });
+    // boarded-up shop window in its old frame, with a stone sill
+    b.add(box(2.7, 1.8, 0.1), frame, segX * side, 2.0, z1 + 0.2);
+    b.add(box(2.4, 1.5, 0.08), '#2c2f36', segX * side, 2.0, z1 + 0.24);
+    for (let k = 0; k < 3; k++) b.add(box(2.7, 0.24, 0.06), k === 1 ? '#8d6a4a' : '#9a7652', segX * side, 1.5 + k * 0.5, z1 + 0.3, { rot: [0, 0, (k - 1) * 0.18] });
+    b.add(box(2.9, 0.1, 0.34), '#a39d92', segX * side, 1.05, z1 + 0.3, ST);
+    // a stone plinth along the front
+    b.add(box(segW + 0.06, 0.5, 0.1), base, segX * side, 0.4, z1 + 0.24, ST);
   }
+  // side walls: two old windows each, shuttered from inside
+  for (const side of [-1, 1]) {
+    for (const z of [cz - depth * 0.22, cz + depth * 0.22]) {
+      const x = (side < 0 ? x0 : x1) + side * 0.22;
+      b.add(box(0.1, 1.7, 1.6), frame, x, 2.4, z);
+      b.add(box(0.08, 1.45, 1.36), '#3a3e44', x + side * 0.03, 2.4, z);
+      for (let k = 0; k < 6; k++) b.add(box(0.04, 0.05, 1.36), '#565a5f', x + side * 0.07, 1.8 + k * 0.24, z);
+      b.add(box(0.3, 0.09, 1.85), '#a39d92', x + side * 0.06, 1.5, z, ST);
+    }
+    b.add(box(t + 0.1, 0.5, depth), base, side < 0 ? x0 : x1, 0.25, cz, ST);
+  }
+  b.add(box(width + 0.1, 0.5, t + 0.1), base, 0, 0.25, z0, ST);
+  // corner pilasters and a moulded cornice under the parapet coping
+  for (const [px, pz] of [[x0, z1], [x1, z1], [x0, z0], [x1, z0]]) b.add(box(0.62, WALL_H, 0.62), '#ada492', px, WALL_H / 2, pz, PL);
+  b.add(box(width + 0.5, 0.22, 0.3), '#c4bcae', 0, WALL_H - 0.55, z1 + 0.18, PL);
+  b.add(box(width + 0.7, 0.12, 0.42), '#c9c1b3', 0, WALL_H - 0.38, z1 + 0.2, PL);
+  // downpipes at the front corners, and a rusty frame where the awning used to be
+  for (const side of [-1, 1]) b.add(cyl(0.05, 0.05, WALL_H, 8), '#5e5a55', side * (width / 2 + 0.38), WALL_H / 2, z1 + 0.38);
+  b.add(box(doorHalf * 2 + 1.6, 0.06, 0.06), '#6b4a36', 0, 3.25, z1 + 0.9);
+  for (const side of [-1, 1]) b.add(box(0.05, 0.05, 0.95), '#6b4a36', side * (doorHalf + 0.8), 3.25, z1 + 0.44, { rot: [0.35, 0, 0] });
   b.add(box(doorHalf * 2, WALL_H - 3.0, t), wall, 0, 3.0 + (WALL_H - 3.0) / 2, z1, PL);
-  for (let y = 0.25; y < 3; y += 0.36) b.add(box(doorHalf * 2, 0.32, 0.12), y % 0.72 < 0.36 ? '#8d99ae' : '#7a869c', 0, y + 0.1, z1);
+  for (let y = 0.25; y < 3; y += 0.36) b.add(box(doorHalf * 2, 0.32, 0.12), y % 0.72 < 0.36 ? '#7d8590' : '#6f7782', 0, y + 0.1, z1, { surf: SURF.metal });
+  b.add(box(doorHalf * 2 + 0.3, 0.3, 0.3), '#55595e', 0, 3.1, z1 + 0.06);
   b.add(box(width + 0.6, 0.35, depth + 0.6), dark, 0, WALL_H + 0.17, cz, { roof: true });
+  // on the flat roof: a parapet, an old air handler and a vent pipe
+  b.add(box(width + 0.6, 0.45, 0.25), '#a39b8c', 0, WALL_H + 0.55, z1 + 0.18, { roof: true, surf: SURF.plaster });
+  b.add(box(width + 0.6, 0.45, 0.25), '#a39b8c', 0, WALL_H + 0.55, z0 - 0.18, { roof: true, surf: SURF.plaster });
+  b.add(box(2.0, 1.1, 1.4), '#9a9c9b', -3.5, WALL_H + 0.9, cz - 1.5, { roof: true, surf: SURF.metal });
+  b.add(cyl(0.15, 0.15, 1.2, 10), '#6d6f70', 4.2, WALL_H + 0.95, cz + 1.0, { roof: true });
   const tex = textTexture([signText], { w: 1024, h: 236, bg: '#f7f6f2', fg: '#c62828', border: '#c62828', radius: 14 });
   const sign = new THREE.Mesh(geo('vacantSign', () => new THREE.PlaneGeometry(5, 1.15)), new THREE.MeshBasicMaterial({ map: tex }));
   sign.position.set(0, 3.56, z1 + 0.25);

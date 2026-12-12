@@ -1,18 +1,22 @@
 // The city: roads, sidewalks, buildings, parks, props, business plots, outskirts and cosmetic traffic.
 import * as THREE from 'three';
 import { CITY, PITCH, HALF, LOT, roadLines, plotToWorld, BIZ, buildingFace } from '../sim/citygen.js';
-import { toon, glow, VERTEX_TOON, FACADE, SURF, patchLitWindows, textTexture, basic } from './materials.js';
+import { toon, glow, VERTEX_TOON, FACADE, SURF, patchLitWindows, patchFacade, textTexture, basic } from './materials.js';
 import { makeCar, makeFountain, makeBench, makeCrate, makeBeacon } from './props.js';
 import { buildBusiness, buildVacant, mix } from './buildings.js';
 import { Batcher, Instancer } from './batch.js';
+import { makeHills, broadleafCrown, pineCrown, trunkGeometry, foliageMaterial } from './nature.js';
 import { Rng } from '../util.js';
 import { t, getLanguage } from '../i18n.js';
 
 const ROAD_EXTEND = 480; // roads leave town into the countryside
-const SIDEWALK = '#bfb9af';
+// real-world albedos: concrete and stone around 0.3, asphalt under 0.1, grass a dull green
+const SIDEWALK = '#a29d94';
+const ASPHALT = '#434447';
+const GRASS = '#5e7a3a';
 const INNER = {
-  residential: '#7a9850', downtown: '#b3ada3', commercial: '#bab3a7', shops: '#bab3a7', industrial: '#94918a',
-  police: '#b2ada4', park: '#71924a', plaza: '#cdbf9f',
+  residential: '#617d3e', downtown: '#9c978e', commercial: '#a19b91', shops: '#a19b91', industrial: '#85827b',
+  police: '#9b968e', park: '#5b7838', plaza: '#b3a78c',
 };
 const GRASSY = new Set(['residential', 'park']);
 
@@ -24,11 +28,11 @@ const BRICK_WALLS = new Set(['#9a5843', '#8b4c39', '#a8674c']);
 const SLATE_ROOFS = new Set(['#4b5056', '#3f4348']);
 const SHUTTERS = ['#3e5c45', '#5a4030', '#2f4a3a', '#5d6b73', '#e6e0d2', '#6b3a2e'];
 const DOORS = ['#5e4330', '#2e4038', '#5a2424', '#33363a', '#6e5a43'];
-const markMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const markMat = patchFacade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 const bulbMat = new THREE.MeshStandardMaterial({ color: '#fff3b0', roughness: 0.4, emissive: '#ffd98a', emissiveIntensity: 0.2 });
 
 export class CityView {
-  constructor(city, { onHonk } = {}) {
+  constructor(city, { onHonk, lampLights = 6 } = {}) {
     this.city = city;
     this.root = new THREE.Group();
     this.root.name = 'city';
@@ -55,35 +59,67 @@ export class CityView {
     this.innerLight = new THREE.PointLight('#fff1dc', 0, 17, 1.2);
     this.innerLight.position.set(0, -50, 0);
     this.root.add(this.innerLight);
+    // the street lamps nearest to the camera really light the street at dusk (a fixed pool of lights, moved
+    // from lamp to lamp, so the number of lights never changes and no shader is rebuilt)
+    this.lampPool = [];
+    for (let i = 0; i < lampLights; i++) {
+      const l = new THREE.PointLight('#ffc98a', 0, 22, 2);
+      l.position.set(0, -50, 0);
+      this.root.add(l);
+      this.lampPool.push(l);
+    }
+    this.lampAt = new THREE.Vector3(1e9, 0, 0);
+    this.lampNear = [];
+  }
+
+  /** Moves the pool of lamp lights to the lamps nearest to `focus`; they fade with distance so none pops. */
+  placeLamps(focus, dark) {
+    if (!this.lampPool.length) return;
+    if (dark <= 0.01) { for (const l of this.lampPool) l.intensity = 0; return; }
+    if (this.lampAt.distanceToSquared(focus) > 4) {
+      this.lampAt.copy(focus);
+      const fx = focus.x, fz = focus.z;
+      this.lampNear = this.lampSpots
+        .map(([x, z, ry]) => ({ x: x + Math.sin(ry) * 0.9, z: z + Math.cos(ry) * 0.9, d: Math.hypot(x - fx, z - fz) }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, this.lampPool.length);
+    }
+    const n = this.lampPool.length;
+    this.lampPool.forEach((l, i) => {
+      const s = this.lampNear[i];
+      if (!s) { l.intensity = 0; return; }
+      l.position.set(s.x, 4.0, s.z);
+      // the farthest of the pool fades out, so moving the pool to other lamps is never seen
+      const d = Math.hypot(s.x - focus.x, s.z - focus.z);
+      const edge = this.lampNear[n - 1] ? this.lampNear[n - 1].d : 40;
+      l.intensity = 22 * dark * (1 - Math.min(1, Math.max(0, (d - edge * 0.7) / (edge * 0.3 + 1e-3))));
+    });
   }
 
   // ------------------------------------------------------------------ static world
   buildGround() {
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), toon('#86b85a'));
-    grass.rotation.x = -Math.PI / 2;
-    grass.position.y = -0.05;
-    grass.receiveShadow = true;
-    this.root.add(grass);
-    const asphalt = toon('#4a4e5a');
-    const city = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), asphalt);
-    city.rotation.x = -Math.PI / 2;
-    city.position.y = -0.005;
-    city.receiveShadow = true;
-    this.root.add(city);
-    // roads that leave town
     const b = new Batcher();
+    // meadow all round the town (never under it: two big surfaces close together flicker on some GPUs),
+    // the asphalt of the town, and the roads that leave it, a little above the meadow
+    const E = 1500, mid = (E + HALF) / 2, wide = E - HALF;
+    b.tag(SURF.grass);
+    for (const sg of [-1, 1]) {
+      b.quad(0, -0.1, sg * mid, E * 2, wide, GRASS);
+      b.quad(sg * mid, -0.1, 0, wide, HALF * 2, GRASS);
+    }
+    b.tag(SURF.asphalt).quad(0, -0.005, 0, HALF * 2, HALF * 2, ASPHALT);
     for (const r of roadLines()) {
       for (const s of [-1, 1]) {
-        b.quad(r, -0.004, s * (HALF + (ROAD_EXTEND - HALF) / 2), CITY.road, ROAD_EXTEND - HALF, '#4a4e5a');
-        b.quad(s * (HALF + (ROAD_EXTEND - HALF) / 2), -0.004, r, ROAD_EXTEND - HALF, CITY.road, '#4a4e5a');
+        b.quad(r, 0.0, s * (HALF + (ROAD_EXTEND - HALF) / 2), CITY.road, ROAD_EXTEND - HALF, ASPHALT);
+        b.quad(s * (HALF + (ROAD_EXTEND - HALF) / 2), 0.0, r, ROAD_EXTEND - HALF, CITY.road, ASPHALT);
       }
     }
-    const m = b.build(VERTEX_TOON, { cast: false });
+    const m = b.build(FACADE, { cast: false });
     this.root.add(m);
   }
 
   buildMarkings() {
-    const b = new Batcher();
+    const b = new Batcher().tag(SURF.paint);
     const lines = roadLines();
     const hr = CITY.road / 2;
     const nearCross = (v) => lines.some((r) => Math.abs(v - r) < hr + 1.5);
@@ -91,18 +127,18 @@ export class CityView {
       for (let s = -ROAD_EXTEND; s < ROAD_EXTEND; s += 5) {
         const c = s + 1.25;
         if (Math.abs(c) < HALF && nearCross(c)) continue;
-        b.quad(c, 0.012, r, 2.5, 0.22, '#f4f1de');
-        b.quad(r, 0.012, c, 0.22, 2.5, '#f4f1de');
+        b.quad(c, 0.012, r, 2.5, 0.22, '#d9d6c8');
+        b.quad(r, 0.012, c, 0.22, 2.5, '#d9d6c8');
       }
     }
     // zebra crossings on every side of every intersection
     for (const rx of lines) for (const rz of lines) {
       for (let k = -4; k <= 4; k++) {
         const o = k * 1.25;
-        b.quad(rx + o, 0.014, rz - hr - 1.4, 0.65, 2.4, '#f8f9fa');
-        b.quad(rx + o, 0.014, rz + hr + 1.4, 0.65, 2.4, '#f8f9fa');
-        b.quad(rx - hr - 1.4, 0.014, rz + o, 2.4, 0.65, '#f8f9fa');
-        b.quad(rx + hr + 1.4, 0.014, rz + o, 2.4, 0.65, '#f8f9fa');
+        b.quad(rx + o, 0.014, rz - hr - 1.4, 0.65, 2.4, '#dedbd0');
+        b.quad(rx + o, 0.014, rz + hr + 1.4, 0.65, 2.4, '#dedbd0');
+        b.quad(rx - hr - 1.4, 0.014, rz + o, 2.4, 0.65, '#dedbd0');
+        b.quad(rx + hr + 1.4, 0.014, rz + o, 2.4, 0.65, '#dedbd0');
       }
     }
     const m = b.build(markMat, { cast: false });
@@ -126,7 +162,7 @@ export class CityView {
       solid.tag(GRASSY.has(blk.kind) ? SURF.grass : SURF.paving).aabb(blk.x0 + sw, 0.12, blk.z0 + sw, blk.x1 - sw, 0.135, blk.z1 - sw, INNER[blk.kind] || INNER.residential);
       solid.tag(SURF.stone);
       for (const [x0, z0, x1, z1] of [[blk.x0, blk.z0, blk.x1, blk.z0 + 0.25], [blk.x0, blk.z1 - 0.25, blk.x1, blk.z1], [blk.x0, blk.z0, blk.x0 + 0.25, blk.z1], [blk.x1 - 0.25, blk.z0, blk.x1, blk.z1]]) {
-        solid.aabb(x0, 0, z0, x1, 0.16, z1, '#a29c92');
+        solid.aabb(x0, 0, z0, x1, 0.16, z1, '#8d8880');
       }
       solid.tag(0);
       // street lamps along the sidewalk
@@ -161,10 +197,11 @@ export class CityView {
   }
 
   buildBuilding(b, w, blk, bd, r) {
-    const { x0, z0, x1, z1, h, color } = bd;
+    const { x0, z0, x1, z1, h } = bd;
+    const color = mix(bd.color, '#6f6a62', 0.16);
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, W = x1 - x0, D = z1 - z0;
     const y0 = 0.12;
-    const brick = BRICK_WALLS.has(color);
+    const brick = BRICK_WALLS.has(bd.color);
     const wallSurf = brick ? SURF.brick : SURF.plaster;
     const trim = '#e7e1d4', metal = '#3a3f44';
     // which side faces the closest street (the same rule places the doors for the house break-ins)
@@ -340,15 +377,33 @@ export class CityView {
         b.box(x + sg * 1.7, y0 + 3.06, cz, 0.04, 0.22, D - 1.2, aw);
         b.box(x + sg * 0.05, y0 + 4.2, cz, 0.12, 0.8, D * 0.7, mix(aw, '#141414', 0.5));
       }
-      if (h > 6.5) {
-        const [, , , from, to] = faces[face];
+      // windows on every side: upstairs rows on all four, and on the side walls downstairs as well
+      const upper = [];
+      for (let y = y0 + 5.6; y < y0 + h - 1.3; y += 2.9) upper.push(y);
+      for (const [fk, [fsg, fax, ffixed, from, to]] of Object.entries(faces)) {
         const len = to - from, n = Math.max(2, Math.floor(len / 3.4));
+        const rowsHere = fk === face ? upper : [y0 + 2.2, ...upper];
         for (let k = 0; k < n; k++) {
           const at = from + (len * (k + 0.5)) / n;
-          if (ax === 'x') framed(at, y0 + h - 1.9, fixed + sg * 0.04, 'x', 1.2, 1.35, sg);
-          else framed(fixed + sg * 0.04, y0 + h - 1.9, at, 'z', 1.2, 1.35, sg);
+          for (const yy of rowsHere) {
+            if (fax === 'x') framed(at, yy, ffixed + fsg * 0.04, 'x', 1.2, 1.35, fsg);
+            else framed(ffixed + fsg * 0.04, yy, at, 'z', 1.2, 1.35, fsg);
+          }
         }
       }
+      // corner pilasters, a string course between the floors, downpipes
+      b.tag(wallSurf);
+      for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) b.box(px, y0 + h / 2, pz, 0.5, h, 0.5, mix(color, '#ffffff', 0.12));
+      b.tag(0);
+      if (h > 6.2) b.aabb(x0 - 0.1, y0 + 4.55, z0 - 0.1, x1 + 0.1, y0 + 4.75, z1 + 0.1, trim);
+      pipe(x0 + 0.32, z0 - 0.12); pipe(x1 + 0.12, z1 - 0.32);
+      // roof gear: an air handler, vents, sometimes a stair hut
+      b.tag(SURF.metal);
+      b.boxB(cx + r.float(-W / 5, W / 5), y0 + h + 0.4, cz + r.float(-D / 5, D / 5), 1.8, 1.0, 1.3, '#a7aaab');
+      b.tag(0);
+      for (let k = 0; k < 2; k++) b.boxB(cx + r.float(-W / 3, W / 3), y0 + h + 0.4, cz + r.float(-D / 3, D / 3), 0.25, 0.7, 0.25, '#6d6f70');
+      if (r.chance(0.4)) b.tag(wallSurf).boxB(x0 + 2.2, y0 + h + 0.4, z0 + 2.0, 2.6, 2.3, 2.4, mix(color, '#000000', 0.08));
+      b.tag(0);
     } else if (bd.warehouse) {
       // ribbed metal cladding on a concrete base, a shallow metal roof, a roller door and a strip of high windows
       b.tag(SURF.metal).aabb(x0, y0, z0, x1, y0 + h, z1, color);
@@ -414,21 +469,20 @@ export class CityView {
 
   buildVegetation() {
     const r = new Rng(this.city.seed ^ 0x7733);
-    const trunk = new Instancer(new THREE.CylinderGeometry(0.18, 0.26, 1.8, 7), toon('#7f5539'));
-    const crown = new Instancer(new THREE.IcosahedronGeometry(1.4, 0), toon('#ffffff'), { colors: true });
-    const crown2 = new Instancer(new THREE.IcosahedronGeometry(0.95, 0), toon('#ffffff'), { colors: true });
-    const greens = ['#52b788', '#40916c', '#74c69d', '#2d6a4f', '#95d5b2', '#6a994e'];
+    const trunk = new Instancer(trunkGeometry(2.2, 0.2).translate(0, 1.1, 0), toon('#5b4636'));
+    const fol = foliageMaterial();
+    const crowns = [broadleafCrown(1), broadleafCrown(2), broadleafCrown(3)].map((g) => new Instancer(g, fol, { colors: true }));
+    // leaf greens as they really are: dull, a little yellow or blue, never mint
+    const greens = ['#4a6b2e', '#557a33', '#3e5f2a', '#62803a', '#4d6a35', '#5a7442'];
     for (const blk of this.city.blocks) {
       for (const [x, z] of blk.trees) {
-        const s = r.float(0.85, 1.35), ry = r.float(0, Math.PI * 2);
-        const c = blk.kind === 'park' && r.chance(0.15) ? r.pick(['#f4a261', '#e76f51', '#ffb4a2']) : r.pick(greens);
-        trunk.add(x, 0.12 + 0.9 * s, z, ry, s);
-        crown.add(x, 0.12 + 2.6 * s, z, ry, s, s, s, c);
-        crown2.add(x + 0.5 * s, 0.12 + 3.4 * s, z + 0.2 * s, ry, s, s, s, c);
+        const s = r.float(0.85, 1.3), ry = r.float(0, Math.PI * 2);
+        const c = blk.kind === 'park' && r.chance(0.12) ? r.pick(['#a8742f', '#9b4f2c', '#b08a3a']) : r.pick(greens);
+        trunk.add(x, 0.12, z, ry, s);
+        r.pick(crowns).add(x, 0.12 + 1.75 * s, z, ry, s * r.float(0.9, 1.1), s, s * r.float(0.9, 1.1), c);
       }
     }
-    // hedges and flower beds in residential blocks
-    this.root.add(trunk.build(), crown.build(), crown2.build());
+    this.root.add(trunk.build(), ...crowns.map((c) => c.build()));
     // street lamps
     const pole = new Instancer(new THREE.CylinderGeometry(0.07, 0.1, 4.2, 6).translate(0, 2.1, 0), toon('#3d405b'));
     const arm = new Instancer(new THREE.BoxGeometry(0.1, 0.1, 1.0).translate(0, 4.15, 0.45), toon('#3d405b'));
@@ -506,7 +560,7 @@ export class CityView {
     const W = HALF + CITY.margin - 4;
     const b = new Batcher();
     for (let s = -W; s <= W; s += 3) {
-      for (const [x, z] of [[s, -W], [s, W], [-W, s], [W, s]]) b.boxB(x, 0, z, 0.25, 1.3, 0.25, '#8d5524');
+      for (const [x, z] of [[s, -W], [s, W], [-W, s], [W, s]]) b.boxB(x, -0.1, z, 0.25, 1.4, 0.25, '#6f4a2c');
     }
     for (const sgn of [-1, 1]) {
       b.box(0, 0.6, sgn * W, W * 2, 0.15, 0.12, '#a47148');
@@ -514,32 +568,23 @@ export class CityView {
       b.box(sgn * W, 0.6, 0, 0.12, 0.15, W * 2, '#a47148');
       b.box(sgn * W, 1.1, 0, 0.12, 0.15, W * 2, '#a47148');
     }
-    // distant hills
-    const hillC = ['#6a994e', '#7cb069', '#588157', '#8fb174'];
-    const cone = new THREE.ConeGeometry(1, 1, 7).toNonIndexed();
-    const hm = new THREE.Matrix4();
-    for (let k = 0; k < 40; k++) {
-      const a = (k / 40) * Math.PI * 2 + r.float(-0.05, 0.05);
-      const d = r.float(620, 820), s = r.float(70, 160), h = r.float(40, 110);
-      hm.compose(new THREE.Vector3(Math.cos(a) * d, h / 2 - 2, Math.sin(a) * d), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r.float(0, 3), 0)), new THREE.Vector3(s, h, s));
-      b.addGeometry(cone, hm, r.pick(hillC));
-    }
     this.root.add(b.build(VERTEX_TOON));
-    // pine ring between the fence and the hills
-    const pt = new Instancer(new THREE.CylinderGeometry(0.2, 0.3, 1.6, 6).translate(0, 0.8, 0), toon('#5e3b22'));
-    const p1 = new Instancer(new THREE.ConeGeometry(1.6, 2.6, 7).translate(0, 2.4, 0), toon('#ffffff'), { colors: true });
-    const p2 = new Instancer(new THREE.ConeGeometry(1.15, 2.1, 7).translate(0, 3.6, 0), toon('#ffffff'), { colors: true });
-    const pc = ['#2d6a4f', '#40916c', '#1b4332', '#52796f'];
+    // hills and mountains all round
+    this.root.add(makeHills(this.city.seed));
+    // a ring of conifers between the fence and the hills
+    const pt = new Instancer(trunkGeometry(1.6, 0.22).translate(0, 0.8, 0), toon('#4a3a2e'));
+    const pines = [pineCrown(1), pineCrown(2)].map((g) => new Instancer(g, foliageMaterial(), { colors: true }));
+    const pc = ['#2f4a2a', '#36522c', '#294226', '#3b4f33'];
     const roads = roadLines();
     for (let k = 0; k < 1400; k++) {
       const x = r.float(-560, 560), z = r.float(-560, 560);
       const m = Math.max(Math.abs(x), Math.abs(z));
       if (m < W + 4) continue;
       if (roads.some((rr) => Math.abs(x - rr) < 9 || Math.abs(z - rr) < 9)) continue;
-      const s = r.float(1.2, 2.6), c = r.pick(pc), ry = r.float(0, 6);
-      pt.add(x, 0, z, ry, s); p1.add(x, 0, z, ry, s, s, s, c); p2.add(x, 0, z, ry, s, s, s, c);
+      const s = r.float(1.2, 2.4), c = r.pick(pc), ry = r.float(0, 6);
+      pt.add(x, -0.1, z, ry, s); r.pick(pines).add(x, -0.1, z, ry, s, s * r.float(0.9, 1.25), s, c);
     }
-    this.root.add(pt.build({ cast: false }), p1.build({ cast: false }), p2.build({ cast: false }));
+    this.root.add(pt.build({ cast: false }), ...pines.map((p) => p.build({ cast: false })));
   }
 
   // ------------------------------------------------------------------ the tuning garage (limiter unlock)
@@ -708,9 +753,10 @@ export class CityView {
   }
 
   // ------------------------------------------------------------------ per frame
-  update(dt, { dark = 0, player = null, insidePlot = null, beacons = true } = {}) {
+  update(dt, { dark = 0, player = null, insidePlot = null, beacons = true, focus = null } = {}) {
     this.time += dt;
     this.updateTraffic(dt, player);
+    if (focus) this.placeLamps(focus, dark);
     windowMat.emissiveIntensity = dark * 0.9;
     bulbMat.emissiveIntensity = 0.2 + dark * 2.2;
     if (this.policeLights) {

@@ -96,7 +96,7 @@ function makeVertexMat() {
 export let VERTEX_TOON = makeVertexMat();
 
 /** Surface kinds drawn by the facade material on batched city geometry (Batcher.tag). */
-export const SURF = { plain: 0, plaster: 1, brick: 2, tile: 3, concrete: 4, metal: 5, slate: 6, paving: 7, grass: 8, stone: 9 };
+export const SURF = { plain: 0, plaster: 1, brick: 2, tile: 3, concrete: 4, metal: 5, slate: 6, paving: 7, grass: 8, stone: 9, asphalt: 10, paint: 11 };
 
 const FACADE_VARY = /* glsl */`
 varying float vSurf;
@@ -104,9 +104,13 @@ varying vec3 vFacPos;
 varying vec3 vFacNrm;
 `;
 // Patterns in world metres, so they line up across every batched box: plaster grain, brick courses,
-// clay tiles and slates down the slope, concrete panels, ribbed sheet metal, paving slabs, grass, stone.
-// Each one fades to its average colour once its cells get smaller than a few pixels (no shimmer far away).
+// clay tiles and slates down the slope, concrete panels, ribbed sheet metal, paving slabs, grass, stone,
+// asphalt and worn road paint. Each one also gives a height (fH, metres: recessed mortar and joints, tile
+// steps, metal ribs, the grain of the asphalt) that bends the lighting, and a roughness change (fR).
+// Everything fades to its average once its cells get smaller than a few pixels (no shimmer far away).
 const FACADE_FRAG = /* glsl */`
+float fH = 0.0;
+float fR = 0.0;
 float fHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float fNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -131,18 +135,23 @@ vec3 facade(vec3 c, vec3 p, vec3 n, float s) {
   int k = int(s + 0.5);
   if (k == 0) return c;
   float big = fFbm(q * 0.35 + 11.0);
-  if (isWall) c *= mix(0.8, 1.0, smoothstep(0.1, 1.3, p.y));
+  // dirt and damp collect at the foot of walls, rain streaks run down from the top
+  if (isWall) c *= mix(0.78, 1.0, smoothstep(0.1, 1.4, p.y)) * mix(1.0, 0.9 + 0.1 * fNoise(vec2(u * 2.3, p.y * 0.08)), 0.7);
   if (k == 1) {
     float g = fNoise(q * 11.0) * 0.6 + fNoise(q * 27.0) * 0.4;
-    c *= (0.9 + 0.14 * big) * mix(1.0, 0.94 + 0.1 * g, fKeep(dQ * 27.0));
+    float kp = fKeep(dQ * 27.0);
+    c *= (0.9 + 0.14 * big) * mix(1.0, 0.94 + 0.1 * g, kp);
+    fH = 0.0016 * g * kp; fR = 0.06;
   } else if (k == 2) {
     if (!isWall) return c * (0.9 + 0.14 * big);
     float bv = p.y / 0.075, row = floor(bv);
     float bu = u / 0.235 + 0.5 * mod(row, 2.0);
     float id = fHash(vec2(floor(bu), row));
-    vec3 brick = c * mix(1.0, 0.8 + 0.34 * id, fKeep(dY / 0.075)) * (0.9 + 0.14 * big);
+    float kp = fKeep(dY / 0.075);
+    vec3 brick = c * mix(1.0, 0.8 + 0.34 * id, kp) * (0.9 + 0.14 * big);
     float mort = max(fLine(bv, 0.075, dY / 0.075), fLine(bu, 0.025, dU / 0.235));
     c = mix(brick, vec3(0.42, 0.4, 0.36) * (0.85 + 0.2 * big), mort * 0.85);
+    fH = (0.0015 * id - 0.007 * mort) * kp; fR = 0.05;
   } else if (k == 3 || k == 6) {
     if (n.y < 0.3) return c;
     float sl = sqrt(max(1.0 - n.y * n.y, 0.04));
@@ -153,44 +162,94 @@ vec3 facade(vec3 c, vec3 p, vec3 n, float s) {
     float id = fHash(vec2(floor(tu), row));
     float shade = mix(0.55, 1.0, smoothstep(0.0, 0.3, fract(tv)));
     shade *= k == 3 ? 0.84 + 0.16 * cos(tu * 6.2832) : 1.0 - 0.5 * fLine(tu, 0.03, dU / colW);
-    c *= mix(0.84, shade * (0.84 + 0.3 * id), fKeep(max(fv, dU / colW))) * (0.82 + 0.26 * big);
+    float kp = fKeep(max(fv, dU / colW));
+    c *= mix(0.84, shade * (0.84 + 0.3 * id), kp) * (0.82 + 0.26 * big);
+    fH = (0.014 * smoothstep(0.0, 0.25, fract(tv)) + (k == 3 ? 0.01 * cos(tu * 6.2832) : -0.004 * fLine(tu, 0.03, dU / colW))) * kp;
+    fR = k == 3 ? -0.12 : -0.2;
   } else if (k == 4) {
-    if (!isWall) { c *= (0.85 + 0.2 * big) * mix(1.0, 0.92 + 0.1 * fNoise(q * 9.0), fKeep(dQ * 9.0)); return c; }
+    if (!isWall) {
+      float kp = fKeep(dQ * 9.0), g = fNoise(q * 9.0);
+      c *= (0.85 + 0.2 * big) * mix(1.0, 0.92 + 0.1 * g, kp); fH = 0.0015 * g * kp; return c;
+    }
     float pu = u / 1.5, pv = p.y / 1.2;
     float id = fHash(floor(vec2(pu, pv)));
-    c *= (0.95 + 0.07 * id) * (0.88 + 0.16 * big) * (1.0 - 0.4 * max(fLine(pu, 0.012, dU / 1.5), fLine(pv, 0.015, dY / 1.2)));
+    float j = max(fLine(pu, 0.012, dU / 1.5), fLine(pv, 0.015, dY / 1.2));
+    c *= (0.95 + 0.07 * id) * (0.88 + 0.16 * big) * (1.0 - 0.4 * j);
+    fH = -0.01 * j * fKeep(dU / 0.03);
   } else if (k == 5) {
     float ru = u / 0.18;
+    float kp = fKeep(dU / 0.18);
     float rib = 0.78 + 0.3 * (0.5 + 0.5 * cos(ru * 6.2832));
-    c *= mix(0.93, rib, fKeep(dU / 0.18)) * (0.86 + 0.2 * fNoise(vec2(u * 1.3, p.y * 0.1)));
+    c *= mix(0.93, rib, kp) * (0.86 + 0.2 * fNoise(vec2(u * 1.3, p.y * 0.1)));
+    fH = 0.016 * (0.5 + 0.5 * cos(ru * 6.2832)) * kp; fR = -0.32;
   } else if (k == 7) {
     if (!isFlat) return c * (0.92 + 0.1 * big);
     float pu = p.x / 0.6, pv = p.z / 0.6;
     float id = fHash(floor(vec2(pu, pv)));
-    c *= mix(1.0, 0.93 + 0.12 * id, fKeep(dQ / 0.6)) * (0.86 + 0.2 * big) * (1.0 - 0.35 * max(fLine(pu, 0.025, dXZ.x / 0.6), fLine(pv, 0.025, dXZ.y / 0.6)));
+    float kp = fKeep(dQ / 0.6);
+    float j = max(fLine(pu, 0.025, dXZ.x / 0.6), fLine(pv, 0.025, dXZ.y / 0.6));
+    c *= mix(1.0, 0.93 + 0.12 * id, kp) * (0.86 + 0.2 * big) * (1.0 - 0.35 * j);
+    fH = (0.002 * id - 0.006 * j) * kp;
   } else if (k == 8) {
-    float g = fNoise(p.xz * 6.0);
-    c *= (0.78 + 0.36 * big) * mix(1.0, 0.9 + 0.18 * g, fKeep(dQ * 6.0));
-    c = mix(c, c * vec3(1.18, 1.06, 0.62), 0.5 * smoothstep(0.55, 0.9, fNoise(p.xz * 0.15)));
+    float g = fNoise(p.xz * 6.0), g2 = fNoise(p.xz * 23.0);
+    float kp = fKeep(dQ * 6.0);
+    c *= (0.72 + 0.42 * big) * mix(1.0, 0.86 + 0.24 * g * (0.7 + 0.6 * g2), kp);
+    c = mix(c, c * vec3(1.2, 1.08, 0.6), 0.55 * smoothstep(0.55, 0.9, fNoise(p.xz * 0.15)));
+    fH = 0.02 * g * kp * fKeep(dQ * 23.0); fR = 0.1;
   } else if (k == 9) {
     float bv = p.y / 0.35, row = floor(bv);
     float bu = u / 0.7 + 0.5 * mod(row, 2.0);
     float id = fHash(vec2(floor(bu), row));
-    c *= mix(1.0, 0.88 + 0.2 * id, fKeep(dY / 0.35)) * (0.88 + 0.18 * big) * (1.0 - 0.3 * max(fLine(bv, 0.02, dY / 0.35), fLine(bu, 0.01, dU / 0.7)));
+    float kp = fKeep(dY / 0.35);
+    float j = max(fLine(bv, 0.02, dY / 0.35), fLine(bu, 0.01, dU / 0.7));
+    c *= mix(1.0, 0.88 + 0.2 * id, kp) * (0.88 + 0.18 * big) * (1.0 - 0.3 * j);
+    fH = (0.004 * id - 0.012 * j) * kp;
+  } else if (k == 10) {
+    // asphalt: patches of newer and older tar, fine aggregate, a few darker repair squares and oil
+    float g = fNoise(q * 31.0) * 0.6 + fNoise(q * 73.0) * 0.4;
+    float kp = fKeep(dQ * 31.0);
+    vec2 cell = floor(q / vec2(9.0, 5.0));
+    float rep = step(0.86, fHash(cell + 3.7));
+    vec2 f = fract(q / vec2(9.0, 5.0));
+    float inRep = rep * step(0.15, f.x) * step(f.x, 0.75) * step(0.2, f.y) * step(f.y, 0.7);
+    float oil = smoothstep(0.62, 0.8, fFbm(q * 0.9 + 4.0)) * 0.35;
+    c *= (0.8 + 0.34 * big) * mix(1.0, 0.82 + 0.36 * g, kp) * (1.0 - 0.22 * inRep) * (1.0 - oil);
+    fH = 0.003 * g * kp; fR = 0.06 - 0.25 * oil;
+  } else if (k == 11) {
+    // road paint, worn by tyres: patchy, the asphalt shows through
+    float w = smoothstep(0.45, 0.85, fFbm(p.xz * 2.2 + 5.0)) * 0.65 + smoothstep(0.5, 0.9, fNoise(p.xz * 13.0)) * 0.25 * fKeep(dQ * 13.0);
+    c = mix(c, vec3(0.06, 0.06, 0.065), w);
+    fH = 0.0012 * (1.0 - w); fR = -0.18;
   }
   return c;
 }
 `;
-function patchFacade(m) {
+// bends the normal by the slope of fH on screen (three's bump mapping, with the height in metres)
+const FACADE_BUMP = /* glsl */`
+{
+  vec3 fdx = dFdx(-vViewPosition), fdy = dFdy(-vViewPosition);
+  float fhx = dFdx(fH), fhy = dFdy(fH);
+  vec3 fr1 = cross(fdy, normal), fr2 = cross(normal, fdx);
+  float fdet = dot(fdx, fr1);
+  vec3 fgrad = sign(fdet) * (fhx * fr1 + fhy * fr2);
+  normal = normalize(abs(fdet) * normal - fgrad);
+}
+`;
+/** Draws the surface kinds above on a vertex-coloured material (its geometry needs the `surf` attribute). */
+export function patchFacade(m) {
+  const std = !!m.isMeshStandardMaterial;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float surf;\n${FACADE_VARY}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf;\nvFacPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvFacNrm = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader
+    let f = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${FACADE_VARY}${FACADE_FRAG}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = facade(diffuseColor.rgb, vFacPos, normalize(vFacNrm), vSurf);');
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = facade(diffuseColor.rgb, vFacPos, normalize(vFacNrm), vSurf);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${FACADE_BUMP}`);
+    if (std) f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + fR, 0.05, 1.0);');
+    sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'facade';
+  m.customProgramCacheKey = () => `facade${std ? 's' : 'l'}`;
   return m;
 }
 /** The batched city material: the plain vertex-coloured surface plus the patterns above (not on low quality). */
