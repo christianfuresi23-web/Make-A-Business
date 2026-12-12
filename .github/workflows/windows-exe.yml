@@ -60,6 +60,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # 'true' when the .exe above was built with the Firebase config, so it has accounts and online saves
+          ACCOUNTS: ${{ secrets.VITE_FIREBASE_API_KEY != '' && secrets.VITE_FIREBASE_PROJECT_ID != '' }}
         run: |
           version=$(node -p "require('./package.json').version")
           tag="v$version"
@@ -70,9 +72,16 @@ jobs:
             echo
             echo "### ✨ Novità"
             awk -v head="## $tag" '$0 == head { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
+            if [ "$ACCOUNTS" != true ]; then
+              echo
+              echo "Nota: in questa versione gli account e i salvataggi online non sono ancora attivi."
+            fi
             echo
             echo "SHA-256 dell'eseguibile: \`$sum\`"
           } > notes.md
+          if [ "$ACCOUNTS" != true ]; then
+            echo "::warning title=Account online::Built without the Firebase repository secrets: accounts and online saves are off in this .exe (see README)."
+          fi
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" "$exe" --clobber
             gh release edit "$tag" --notes-file notes.md
